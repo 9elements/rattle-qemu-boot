@@ -90,6 +90,14 @@ if python3 "$src/pack.py" "$out/loader.bin" "$out/oversized.rom" --elf "$out/ove
 fi
 grep -F 'exceeds guest RAM' "$out/oversized.log"
 
+build_stage "$src/R.rt" 16777216 overlap > "$out/overlap.log" 2>&1
+if python3 "$src/pack.py" --linux "$out/loader.bin" "$out/overlap.rom" --elf "$out/overlap.elf" \
+        >> "$out/overlap.log" 2>&1; then
+    echo "Packer accepted a stage in the kernel workspace" >&2
+    exit 1
+fi
+grep -F 'overlaps the kernel workspace' "$out/overlap.log"
+
 reject() {
     local test=$1
     shift

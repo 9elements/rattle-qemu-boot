@@ -1,5 +1,10 @@
 # Rattle on QEMU Q35
 
+For an interactive Linux root shell, run `./firmware/q35/linux/run.sh shell`.
+See [Linux boot](linux/README.md) for the automated test, dependencies and handoff.
+
+## First boot
+
 From the repository root, with the patched compiler in `rattle/build/rattle`:
 
 ```bash
@@ -35,7 +40,8 @@ Both bootstrap commands replace the stage directories. Save a known-good compile
 
 | Command from the repository root | Coverage |
 |---|---|
-| `./firmware/q35/test.sh` | Exact bytes and statuses, identical loader, one-byte change in generated code, wrong expectation, oversized PT_LOAD, panic, overflow and ten rejected option sets |
+| `./firmware/q35/test.sh` | Exact bytes and statuses, identical loader, one-byte change in generated code, wrong expectation, oversized PT_LOAD, kernel overlap, panic, overflow and ten rejected option sets |
+| `./firmware/q35/linux/run.sh` | Handoff probe, malformed inputs and serial Linux shell |
 | `./firmware/q35/loader.sh ../rattle-q35-artifacts/control-only` | Assembly control without Rattle |
 | `./firmware/q35/linux.sh ../rattle-q35-artifacts/linux` | Exact `hello\n` from Bazel cat and uncached stack test |
 | `(cd rattle && bazel test --nocache_test_results //compiler/backend/runtime:runtime_test //compiler/backend/codegen:codegen_test //compiler/cli:cli_test)` | Compiler crate checks |
@@ -89,4 +95,4 @@ Make 4.4.1, Bazelisk 1.27.0, Bazel 9.3.1, Rust nightly 2026-08-15
 Experimental `build --unproved --baseline --firmware-q35` only. The loader trusts the
 host packer and compiler. Its mappings lack memory protection, and the IDT handles only
 breakpoints and invalid instructions. An unrelated invalid instruction would also exit 37.
-No OS, heap, threads or device discovery. The Linux theorem does not cover this boot.
+The first-boot images use no OS, heap, threads or device discovery. The Linux theorem does not cover this boot.

@@ -15,7 +15,7 @@ ELF = Struct("<16sHHIQQQIHHHHHH")
 PHDR = Struct("<IIQQQQQQ")
 
 
-def segments(elf):
+def segments(elf, limit=RAM_END):
     if len(elf) < ELF.size:
         raise ValueError("truncated ELF header")
     ident, kind, machine, version, entry, offset, _, _, size, stride, count, *_ = ELF.unpack_from(elf)
@@ -39,6 +39,8 @@ def segments(elf):
             raise ValueError("invalid PT_LOAD size or file range")
         if dest < end or dest + memsz > RAM_END:
             raise ValueError("PT_LOAD overlaps or exceeds guest RAM")
+        if dest + memsz > limit:
+            raise ValueError("PT_LOAD overlaps the kernel workspace")
         end = dest + memsz
         loads.append((flags, dest, filesz, memsz, src))
     if [s[0] for s in loads] != [4, 5, 6]:
@@ -49,10 +51,10 @@ def segments(elf):
     return BASE + entry, loads
 
 
-def image(stub, elf=None):
+def image(stub, elf=None, limit=RAM_END):
     if len(stub) != PAGE or stub[:64] != bytes(64) or stub[-16] != 0xe9:
         raise ValueError("expected a reset page with an empty manifest and near jump")
-    entry, loads = (0, []) if elf is None else segments(elf)
+    entry, loads = (0, []) if elf is None else segments(elf, limit)
     size = PAGE + sum(s[2] for s in loads)
     size = (size + BLOCK - 1) // BLOCK * BLOCK
     if size > 16 << 20:
@@ -73,8 +75,10 @@ if __name__ == "__main__":
     parser.add_argument("stub", type=Path)
     parser.add_argument("rom", type=Path)
     parser.add_argument("--elf", type=Path, help="omit only for the assembly control")
+    parser.add_argument("--linux", action="store_true", help="keep the stage below the kernel at 16 MiB")
     args = parser.parse_args()
     try:
-        args.rom.write_bytes(image(args.stub.read_bytes(), args.elf and args.elf.read_bytes()))
+        limit = 16 << 20 if args.linux else RAM_END
+        args.rom.write_bytes(image(args.stub.read_bytes(), args.elf and args.elf.read_bytes(), limit))
     except ValueError as error:
         parser.error(str(error))

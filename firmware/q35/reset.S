@@ -120,12 +120,21 @@ load:
     add $16, %rbx
     dec %ebp
     jnz load
+#ifdef LINUX_BOOT
+    call fw_cfg
+#endif
     mov manifest(%rip), %eax
     call *%rax
 #endif
 result:
     outb %al, $0xe9
+#ifdef LINUX_BOOT
+    cmp $'L', %al
+    je enter_linux
+    mov $0x20, %al
+#else
     mov $0x10, %al
+#endif
 exit:
     outb %al, $0xf4
     hlt
@@ -155,3 +164,7 @@ idt:
 idt_ptr:
     .word idt_ptr - idt - 1
     .quad idt
+
+#ifdef LINUX_BOOT
+#include "linux/fw_cfg.S"
+#endif

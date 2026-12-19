@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+
+mkdir -p "$1"
+out=$(realpath "$1")
+src=$(cd "$(dirname "$0")" && pwd)
+cd "$src/../../../rattle"
+compiler=$(realpath "${RATTLE:-build/rattle}")
+sha256sum "$compiler" "$src"/{main.rt,fw_cfg.S} "$src"/../{reset.S,rom.ld,pack.py}
+(
+    set -x
+    "$compiler" build --unproved --baseline --firmware-q35 \
+        --stack-size 1048576 --table-space 1048576 --crate-name boot \
+        --output "$out/boot.elf" --library-crates core \
+        core=library/core/src/lib.rt "boot=$src/main.rt,core"
+)
+objdump -d -Mintel "$out/boot.elf" > "$out/boot.dis"
+readelf -hlWr "$out/boot.elf" > "$out/boot.readelf"
+if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"; then
+    echo "Unexpected OS entry in firmware" >&2
+    exit 1
+fi
+grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
+cd "$src/.."
+gcc -c -DLINUX_BOOT reset.S -o "$out/loader.o"
+ld -T rom.ld -o "$out/loader.elf" "$out/loader.o"
+objcopy -O binary --gap-fill 0xff "$out/loader.elf" "$out/loader.bin"
+objdump -d -Mintel --disassemble=enter_linux "$out/loader.elf" > "$out/enter_linux.dis"
+python3 pack.py --linux "$out/loader.bin" "$out/boot.rom" --elf "$out/boot.elf"
+sha256sum "$out/boot.rom"
