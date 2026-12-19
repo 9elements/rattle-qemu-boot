@@ -82,13 +82,26 @@ pub fn link_program(
     config: RuntimeConfig,
     pool: &Pool,
 ) -> Result<Rope, BuildError> {
-    link_calling(objects, declare_main(main_crate), limits, config, pool)
+    link_calling(objects, declare_main(main_crate), Starter::Linux, limits, config, pool)
+}
+
+/// A static PIE entered by the Q35 loader, with no Linux runtime or verdict.
+#[never_panics]
+pub fn link_firmware_q35(
+    objects: Vec<Object>,
+    main_crate: &str,
+    limits: CompilationConfig,
+    config: RuntimeConfig,
+    pool: &Pool,
+) -> Result<Rope, BuildError> {
+    link_calling(objects, declare_main(main_crate), Starter::FirmwareQ35, limits, config, pool)
 }
 
 #[never_panics]
 pub(crate) fn link_calling(
     mut objects: Vec<Object>,
     main: Declaration,
+    starter: Starter,
     limits: CompilationConfig,
     config: RuntimeConfig,
     pool: &Pool,
@@ -98,7 +111,7 @@ pub(crate) fn link_calling(
     let calls = system_calls::in_objects(&objects, pool);
     objects.append(&mut unproved_runtime(
         main,
-        Starter::Linux,
+        starter,
         &calls,
         &fills,
         limits,

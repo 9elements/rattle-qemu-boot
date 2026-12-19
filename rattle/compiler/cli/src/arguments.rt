@@ -35,6 +35,9 @@ steps:
 
 options:
   --unproved                allow an executable with no verdict; build and link require this
+  --firmware-q35            experimental Q35 ELF for build --unproved --baseline only, without
+                            --image, --incremental or --watch. Set --stack-size to 8192..1048576
+                            bytes and --table-space to fit guest RAM
   --incremental             make build run again for each line of its standard input, redoing only
                             what has changed; it prints `ok` or `failed` after each build
   --watch                   the same, but each time that one of its files changes
@@ -200,6 +203,7 @@ pub struct Arguments<'a> {
     pub logic_axioms: Vec<&'a str>,
     pub logic: Vec<&'a str>,
     pub logic_hashes: Option<&'a str>,
+    pub firmware_q35: bool,
     pub is_incremental: bool,
     pub watches: bool,
     pub is_untracked: bool,
@@ -256,6 +260,7 @@ impl<'a> Arguments<'a> {
             logic_axioms: Vec::new(),
             logic: Vec::new(),
             logic_hashes: None,
+            firmware_q35: false,
             is_incremental: false,
             watches: false,
             is_untracked: false,
@@ -300,6 +305,8 @@ impl<'a> Arguments<'a> {
                 return Err(String::from(USAGE));
             } else if word.as_str() == "--unproved" {
                 allows_unproved = true;
+            } else if word.as_str() == "--firmware-q35" {
+                arguments.firmware_q35 = true;
             } else if word.as_str() == "--incremental" {
                 arguments.is_incremental = true;
             } else if word.as_str() == "--watch" {
@@ -335,6 +342,9 @@ impl<'a> Arguments<'a> {
         }
         if arguments.profile.is_some() && !matches!(arguments.level(), Level::O3) {
             return Err(String::from("error: only -O3 takes a `--profile`"));
+        }
+        if arguments.firmware_q35 {
+            arguments.check_firmware(allows_unproved)?;
         }
         check_unproved(arguments.step, allows_unproved)?;
         arguments.check_incremental()?;
@@ -429,6 +439,22 @@ impl<'a> Arguments<'a> {
             Some(path) if path == self.output => Err(format!("error: both outputs are {path}")),
             _ => Ok(()),
         }
+    }
+
+    fn check_firmware(&self, unproved: bool) -> Result<(), String> {
+        if !matches!(self.step, Step::Build) || !unproved || !matches!(self.level(), Level::Baseline) {
+            return Err(String::from("error: `--firmware-q35` requires `build --unproved --baseline`"));
+        }
+        if self.image.is_some() || self.is_incremental {
+            return Err(String::from(
+                "error: `--firmware-q35` excludes `--image`, `--incremental` and `--watch`",
+            ));
+        }
+        // The 1 MiB stack includes the table runtime's reserve and the entry frame.
+        if self.stack_size < 8192 || self.stack_size > 1048576 {
+            return Err(String::from("error: `--firmware-q35` needs `--stack-size` in 8192..1048576"));
+        }
+        Ok(())
     }
 
     fn check_incremental(&self) -> Result<(), String> {

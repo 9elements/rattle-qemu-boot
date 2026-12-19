@@ -58,6 +58,7 @@ pub use wanted::Calls;
 pub enum Starter {
     Linux,
     Libc,
+    FirmwareQ35,
 }
 
 /// An object that calls `main` and exits with its result. The caller checks that `main` is a
@@ -105,6 +106,17 @@ pub fn unproved_object(
 {
     let (stack, tables) = (defaults.stack_size(), table_bytes(defaults.table_space()));
     let start = match starter {
+        Starter::FirmwareQ35 => {
+            let code = thread::start_firmware(main.symbol(), stack, tables, reserve as i32, fills);
+            // Missing OS routines must fail the link, even in an unproved build.
+            let definitions = vec![
+                routine(Runtime::Start, "_start", code),
+                routine(Runtime::Overflow, "_overflow", breakpoint()),
+                routine(Runtime::Panic, "_panic", ud2()),
+                settings(tables),
+            ];
+            return Object::new(definitions, imports(main, fills));
+        }
         Starter::Linux => thread::start(
             calls.has_clock(),
             main.symbol(),

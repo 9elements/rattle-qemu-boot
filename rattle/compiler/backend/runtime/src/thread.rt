@@ -91,6 +91,27 @@ pub fn start_hosted(
     asm.finish_short()
 }
 
+/// The loader calls with a 16-byte aligned stack top and needs only the returned byte.
+pub fn start_firmware(main: Symbol, stack: u64, tables: u64, reserve: i32, fills: &Fills) -> Code
+    requires few { spec.AreFew fills.now.ids fills.now.holes }
+{
+    let mut asm = Assembler::new();
+    asm.emit(Alu(Sub, Rsp, Imm(8)));
+    asm.emit(MovAbs(R12, stack));
+    asm.emit(Lea(R13, at(Rsp, ENTRY_BYTES)));
+    asm.emit(Alu(Sub, R13, Reg(R12)));
+    record_settings(&mut asm, tables);
+    fill_in_pointers(&mut asm);
+    asm.emit(Lea(R15, at(R13, reserve)));
+    asm.emit(Mov(Rbp, Imm(0)));
+    asm.emit(Mov(R14, Imm(0)));
+    fills.make_tables(&mut asm);
+    asm.refer(Call, main);
+    asm.emit(Alu(Add, Rsp, Imm(8)));
+    asm.emit(Ret);
+    asm.finish_short()
+}
+
 /// `rbp` is at or above the top of the stack, which is free below `rsp`. That is a multiple of 16.
 fn run_program(
     asm: &mut Assembler,
