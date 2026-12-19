@@ -6,6 +6,14 @@ mkdir -p "$1"
 out=$(realpath "$1")
 src=$(cd "$(dirname "$0")" && pwd)
 cd "$src/../../../rattle"
+inputs=("boot=$src/main.rt,core")
+flags=()
+if [[ ${2:-} == distro ]]; then
+    dist=$src/../distro
+    inputs=("linux=$src/main.rt,core" "boot=$dist/main.rt,core,linux")
+    flags=(-DDISTRO)
+    sha256sum "$dist"/{main.rt,platform.S}
+fi
 compiler=$(realpath "${RATTLE:-build/rattle}")
 sha256sum "$compiler" "$src"/{main.rt,fw_cfg.S} "$src"/../{reset.S,rom.ld,pack.py}
 (
@@ -13,7 +21,7 @@ sha256sum "$compiler" "$src"/{main.rt,fw_cfg.S} "$src"/../{reset.S,rom.ld,pack.p
     "$compiler" build --unproved --baseline --firmware-q35 \
         --stack-size 1048576 --table-space 1048576 --crate-name boot \
         --output "$out/boot.elf" --library-crates core \
-        core=library/core/src/lib.rt "boot=$src/main.rt,core"
+        core=library/core/src/lib.rt "${inputs[@]}"
 )
 objdump -d -Mintel "$out/boot.elf" > "$out/boot.dis"
 readelf -hlWr "$out/boot.elf" > "$out/boot.readelf"
@@ -23,7 +31,7 @@ if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"
 fi
 grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
 cd "$src/.."
-gcc -c -DLINUX_BOOT reset.S -o "$out/loader.o"
+gcc -c -DLINUX_BOOT "${flags[@]}" reset.S -o "$out/loader.o"
 ld -T rom.ld -o "$out/loader.elf" "$out/loader.o"
 objcopy -O binary --gap-fill 0xff "$out/loader.elf" "$out/loader.bin"
 objdump -d -Mintel --disassemble=enter_linux "$out/loader.elf" > "$out/enter_linux.dis"

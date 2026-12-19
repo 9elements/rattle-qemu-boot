@@ -11,20 +11,20 @@ const IMAGE: usize = 0x08000000;
 const INITRD: usize = 0x0c000000;
 const HEADER: usize = 24;
 
-fn word(data: &[u8], at: usize) -> u16 {
+pub fn word(data: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([data[at], data[at + 1]])
 }
 
-fn dword(data: &[u8], at: usize) -> u32 {
+pub fn dword(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
 }
 
-fn qword(data: &[u8], at: usize) -> u64 {
+pub fn qword(data: &[u8], at: usize) -> u64 {
     dword(data, at) as u64 | ((dword(data, at + 4) as u64) << 32)
 }
 
 // copy_from_slice's length error would link the Linux panic reporter.
-fn write(out: &mut [u8], at: usize, bytes: &[u8]) {
+pub fn write(out: &mut [u8], at: usize, bytes: &[u8]) {
     let mut i = 0;
     while i < bytes.len() {
         out[at + i] = bytes[i];
@@ -32,11 +32,11 @@ fn write(out: &mut [u8], at: usize, bytes: &[u8]) {
     }
 }
 
-fn put(out: &mut [u8], at: usize, value: u32) {
+pub fn put(out: &mut [u8], at: usize, value: u32) {
     write(out, at, &value.to_le_bytes());
 }
 
-fn region(page: &mut [u8], i: usize, start: u64, length: u64, kind: u32) {
+pub fn region(page: &mut [u8], i: usize, start: u64, length: u64, kind: u32) {
     let pos = 0x2d0 + 20 * i;
     write(page, pos, &start.to_le_bytes());
     write(page, pos + 8, &length.to_le_bytes());
@@ -79,11 +79,14 @@ fn memory_map(page: &mut [u8], map: &[u8], ram: u64) -> bool {
     true
 }
 
-fn prepare(config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, page: &mut [u8]) -> u8 {
-    if config.len() < HEADER || &config[..4] != b"RTQ1" || word(config, 4) != 1
+fn prepare(
+    config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, page: &mut [u8],
+    version: u16, platform: fn(&mut [u8], &[u8], u64) -> bool,
+) -> u8 {
+    if config.len() < HEADER || &config[..4] != b"RTQ1" || word(config, 4) != version
         || word(config, 6) as usize != config.len() - HEADER
         || dword(config, 8) as usize != kernel.len() || dword(config, 12) as usize != initrd
-        || initrd == 0 || qword(config, 16) != ram {
+        || (version == 1) != (initrd != 0) || qword(config, 16) != ram {
         return b'C';
     }
     let cmd = &config[HEADER..];
@@ -95,7 +98,7 @@ fn prepare(config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, pa
             return b'C';
         }
     }
-    if !memory_map(page, map, ram) {
+    if !platform(page, map, ram) {
         return b'M';
     }
 
@@ -115,14 +118,14 @@ fn prepare(config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, pa
         || length <= 0x200 || length > kernel.len() - offset || length > needed
         || needed > IMAGE - LOAD || align == 0 || align & (align - 1) != 0 || LOAD % align != 0
         || qword(kernel, 0x258) != LOAD as u64 || cmd.len() > dword(kernel, 0x238) as usize
-        || INITRD + initrd - 1 > dword(kernel, 0x22c) as usize {
+        || (initrd != 0 && INITRD + initrd - 1 > dword(kernel, 0x22c) as usize) {
         return b'S';
     }
 
     write(page, 0x1f1, &kernel[0x1f1..header_end]);
     page[0x210] = 0xff;
     put(page, 0x214, LOAD as u32);
-    put(page, 0x218, INITRD as u32);
+    put(page, 0x218, if initrd == 0 { 0 } else { INITRD as u32 });
     put(page, 0x21c, initrd as u32);
     put(page, 0x228, CMDLINE as u32);
     page[0x250..0x258].fill(0);
@@ -134,7 +137,7 @@ fn prepare(config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, pa
     b'L'
 }
 
-fn main() -> u8 {
+pub fn boot(version: u16, platform: fn(&mut [u8], &[u8], u64) -> bool) -> u8 {
     // The adapter publishes four byte counts and FW_CFG_RAM_SIZE only after DMA completes.
     let info = unsafe { slice::from_raw_parts(0x8010 as *const u8, 24) };
     let (config, map) = (dword(info, 0) as usize, dword(info, 4) as usize);
@@ -152,6 +155,12 @@ fn main() -> u8 {
             slice::from_raw_parts(IMAGE as *const u8, kernel),
             initrd,
             page,
+            version,
+            platform,
         )
     }
+}
+
+fn main() -> u8 {
+    boot(1, memory_map)
 }

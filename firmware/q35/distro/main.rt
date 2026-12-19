@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("x86_64-linux")]
+
+use core::slice;
+use linux::{dword, put, qword, region, word, write};
+
+const LOW: u64 = 0x80000000;
+const HIGH: u64 = 0x100000000;
+const TABLES: usize = 0x7fe00000;
+const SMBIOS: usize = 0x7ff00000;
+const RSDP: usize = 0xf0000;
+const FADT: usize = TABLES + 0x80000;
+const XSDT: usize = FADT + 512;
+
+fn memory_map(page: &mut [u8], map: &[u8], ram: u64) -> bool {
+    if ram < HIGH || ram > 128 << 30 || map.len() % 20 != 0 || map.len() / 20 > 120 {
+        return false;
+    }
+    let mut low = false;
+    let mut high = false;
+    let mut pos = 0;
+    let mut count = 7;
+    let mut end = 0xfed20000;
+    let top = HIGH + (ram - LOW);
+    let mut placed = false;
+    region(page, 0, 0, 0x9f000, 1);
+    region(page, 1, 0x9f000, 0x61000, 2);
+    region(page, 2, 0x100000, TABLES as u64 - 0x100000, 1);
+    region(page, 3, TABLES as u64, 0x100000, 4);
+    region(page, 4, SMBIOS as u64, 0x100000, 2);
+    region(page, 5, 0xb0000000, 0x10000000, 2);
+    region(page, 6, 0xfed1c000, 0x4000, 2);
+    // QEMU may put KVM and PCI reservations before both RAM entries.
+    while pos < map.len() {
+        let start = qword(map, pos);
+        let size = qword(map, pos + 8);
+        let kind = dword(map, pos + 16);
+        if kind == 1 && start == 0 && size == LOW && !low {
+            low = true;
+        } else if kind == 1 && start == HIGH && size == ram - LOW && !high {
+            high = true;
+        } else if kind == 2 && size != 0 && size <= u64::MAX - start && start >= end {
+            if start >= top && !placed {
+                region(page, count, HIGH, ram - LOW, 1);
+                count += 1;
+                placed = true;
+            } else if start < top && start + size > HIGH {
+                return false;
+            }
+            region(page, count, start, size, 2);
+            count += 1;
+            end = start + size;
+        } else {
+            return false;
+        }
+        pos += 20;
+    }
+    if !placed {
+        region(page, count, HIGH, ram - LOW, 1);
+        count += 1;
+    }
+    page[0x1e8] = count as u8;
+    low && high
+}
+
+fn pci(inventory: &[u8]) -> bool {
+    let count = dword(inventory, 0) as usize;
+    if count > 256 || count * 12 + 4 > inventory.len() {
+        return false;
+    }
+    let mut disk = false;
+    let mut host = false;
+    let mut lpc = false;
+    let mut i = 0;
+    while i < count {
+        let pos = 4 + 12 * i;
+        let devfn = dword(inventory, pos);
+        let id = dword(inventory, pos + 4);
+        let class = dword(inventory, pos + 8) >> 16;
+        if id == 0x10421af4 && class == 0x0100 {
+            disk = true;
+        } else if id == 0x29c08086 && devfn == 0 {
+            host = true;
+        } else if id == 0x29188086 && devfn == 0xf8 {
+            lpc = true;
+        }
+        i += 1;
+    }
+    host && lpc && disk
+}
+
+fn checksum(data: &mut [u8], at: usize, start: usize, len: usize) -> bool {
+    if start > data.len() || len > data.len() - start || at < start || at >= start + len {
+        return false;
+    }
+    let mut sum = 0_u8;
+    for &byte in &data[start..start + len] {
+        sum = sum.wrapping_add(byte);
+    }
+    data[at] = data[at].wrapping_sub(sum);
+    true
+}
+
+fn patch(dst: &mut [u8], offset: usize, width: usize, bound: usize) -> bool {
+    if offset > dst.len() || width > dst.len() - offset || (width != 4 && width != 8) {
+        return false;
+    }
+    let relative = dword(dst, offset) as usize;
+    if relative >= bound || (width == 8 && dword(dst, offset + 4) != 0) {
+        return false;
+    }
+    put(dst, offset, (TABLES + relative) as u32);
+    true
+}
+
+// Fixed destinations satisfy QEMU's HIGH and FSEG allocations without a heap.
+fn link(commands: &[u8], tables: &mut [u8], rsdp: &mut [u8]) -> bool {
+    if commands.len() % 128 != 0 || tables.len() < 64 || rsdp.len() != 20
+        || &rsdp[..8] != b"RSD PTR " || rsdp[15] != 0 {
+        return false;
+    }
+    let mut pos = 0;
+    let mut high = false;
+    let mut fseg = false;
+    let mut complete = false;
+    while pos < commands.len() {
+        let c = &commands[pos..pos + 128];
+        let op = dword(c, 0);
+        let root = &c[4..18] == b"etc/acpi/rsdp\0";
+        let body = &c[4..20] == b"etc/acpi/tables\0";
+        if op == 0 {
+            if !complete {
+                return false;
+            }
+        } else if complete || (!root && !body) {
+            return false;
+        } else if op == 1 {
+            let align = dword(c, 60) as usize;
+            if align == 0 || align & (align - 1) != 0 {
+                return false;
+            }
+            if root && !fseg && c[64] == 2 && RSDP % align == 0 {
+                fseg = true;
+            } else if body && !high && c[64] == 1 && TABLES % align == 0 {
+                high = true;
+            } else {
+                return false;
+            }
+        } else if !high || !fseg {
+            return false;
+        } else if op == 2 && &c[60..76] == b"etc/acpi/tables\0" {
+            let off = dword(c, 116) as usize;
+            let width = c[120] as usize;
+            let bound = tables.len();
+            if root {
+                if off != 16 || width != 4 || !patch(rsdp, off, width, bound) {
+                    return false;
+                }
+            } else if !patch(tables, off, width, bound) {
+                return false;
+            }
+        } else if op == 3 {
+            let off = dword(c, 60) as usize;
+            let start = dword(c, 64) as usize;
+            let len = dword(c, 68) as usize;
+            if root {
+                if off != 8 || start != 0 || len != 20 || !checksum(rsdp, off, start, len) {
+                    return false;
+                }
+                complete = true;
+            } else {
+                if start > tables.len() || len > tables.len() - start || len < 36 {
+                    return false;
+                }
+                if &tables[start..start + 4] == b"DSDT" {
+                    // ACPI 6 uses 64-bit AML integers.
+                    tables[start + 8] = 2;
+                }
+                if !checksum(tables, off, start, len) {
+                    return false;
+                }
+            }
+        } else {
+            return false;
+        }
+        pos += 128;
+    }
+    let address = dword(rsdp, 16) as usize;
+    if !complete || address < TABLES || address > TABLES + tables.len() - 36 {
+        return false;
+    }
+    &tables[address - TABLES..address - TABLES + 4] == b"RSDT"
+}
+
+fn fixed_description(old: &[u8], new: &mut [u8]) -> bool {
+    if old.len() != 244 || old[8] != 3 || old[220] != 1 || dword(old, 224) != 0x620
+        || dword(old, 36) as usize != TABLES || qword(old, 140) != dword(old, 40) as u64 {
+        return false;
+    }
+    new.fill(0);
+    write(new, 0, old);
+    put(new, 4, 276);
+    new[8] = 6;
+    new[131] = 6;
+    new[44] = 0;
+    new[45] = 4;
+    put(new, 36, 0);
+    put(new, 40, 0);
+    put(new, 132, TABLES as u32);
+    // The Q35 RTC signals IRQ8 independently of the PM1 fixed-event registers.
+    put(new, 112, (dword(old, 112) | 0x40) & !0x80);
+    new[223] = 1; // ICH9 GPE0 uses byte accesses.
+    checksum(new, 9, 0, 276)
+}
+
+fn interrupts(table: &mut [u8], cpus: usize) -> bool {
+    if table.len() < 44 || table[8] != 3 {
+        return false;
+    }
+    let mut pos = 44;
+    let mut enabled = 0;
+    let mut io_apic = false;
+    while pos < table.len() {
+        if table.len() - pos < 2 {
+            return false;
+        }
+        let kind = table[pos];
+        let len = table[pos + 1] as usize;
+        if len > table.len() - pos {
+            return false;
+        }
+        if kind == 0 && len == 8 {
+            if dword(table, pos + 4) & 1 != 0 {
+                enabled += 1;
+            }
+        } else if kind == 1 && len == 12 {
+            io_apic = true;
+        } else if !(kind == 2 && len == 10 || kind == 4 && len == 6) {
+            return false;
+        }
+        pos += len;
+    }
+    table[8] = 7;
+    io_apic && enabled == cpus && checksum(table, 9, 0, table.len())
+}
+
+// Share the relocated FADT between the legacy root and the new 64-bit root.
+fn publish(tables: &mut [u8], rsdp: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8], cpus: usize) -> bool {
+    let root = dword(rsdp, 16) as usize - TABLES;
+    let len = dword(tables, root + 4) as usize;
+    if len < 36 || len > tables.len() - root || (len - 36) % 4 != 0 || len > 36 + 4 * 48 {
+        return false;
+    }
+    let extended = 36 + 2 * (len - 36);
+    xsdt.fill(0);
+    write(xsdt, 0, &tables[root..root + 36]);
+    xsdt[0] = b'X';
+    put(xsdt, 4, extended as u32);
+    let mut off = 36;
+    let mut fixed = false;
+    let mut apic = false;
+    let mut ecam = false;
+    while off < len {
+        let address = dword(tables, root + off) as usize;
+        if address < TABLES || address > TABLES + root - 36 {
+            return false;
+        }
+        let start = address - TABLES;
+        let size = dword(tables, start + 4) as usize;
+        if size < 36 || size > root - start {
+            return false;
+        }
+        if &tables[start..start + 4] == b"FACP" {
+            if fixed || !fixed_description(&tables[start..start + size], fadt) {
+                return false;
+            }
+            fixed = true;
+            put(tables, root + off, FADT as u32);
+        } else if &tables[start..start + 4] == b"APIC" {
+            if apic || !interrupts(&mut tables[start..start + size], cpus) {
+                return false;
+            }
+            apic = true;
+        } else if &tables[start..start + 4] == b"MCFG" {
+            ecam = size == 60 && qword(tables, start + 44) == 0xb0000000
+                && dword(tables, start + 52) == 0xff000000;
+        }
+        put(xsdt, 36 + 2 * (off - 36), dword(tables, root + off));
+        off += 4;
+    }
+    rsdp[15] = 2;
+    put(rsdp, 20, 36);
+    write(rsdp, 24, &(XSDT as u64).to_le_bytes());
+    put(rsdp, 32, 0);
+    fixed && apic && ecam && checksum(tables, root + 9, root, len)
+        && checksum(xsdt, 9, 0, extended) && checksum(rsdp, 8, 0, 20) && checksum(rsdp, 32, 0, 36)
+}
+
+fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
+    if !memory_map(page, map, ram) {
+        return false;
+    }
+    let info = unsafe { slice::from_raw_parts(0x8028 as *const u8, 26) };
+    let commands = dword(info, 0) as usize;
+    let tables = dword(info, 4) as usize;
+    let smbios = dword(info, 12) as usize;
+    let rom = dword(info, 20);
+    let cpus = word(info, 24) as usize;
+    if commands > 65536 || tables > FADT - TABLES || cpus < 2 || cpus > 8 || dword(info, 8) != 20
+        || smbios < 24 || smbios > 0x100000 || dword(info, 16) != 24
+        || rom < 65536 || rom > 0xff0000 || rom % 65536 != 0 {
+        return false;
+    }
+    unsafe {
+        if !pci(slice::from_raw_parts(0x30000 as *const u8, 4096)) {
+            return false;
+        }
+        let anchor = slice::from_raw_parts_mut(0xf0100 as *mut u8, 24);
+        if &anchor[..5] != b"_SM3_" || anchor[6] != 24 || dword(anchor, 12) as usize != smbios {
+            return false;
+        }
+        let bios = slice::from_raw_parts_mut(SMBIOS as *mut u8, smbios);
+        if bios[0] != 0 || bios[1] < 24 {
+            return false;
+        }
+        bios[9] = (rom / 65536 - 1) as u8;
+        write(anchor, 16, &(SMBIOS as u64).to_le_bytes());
+        if !checksum(anchor, 5, 0, 24) {
+            return false;
+        }
+        put(page, 0x70, RSDP as u32);
+        let tables = slice::from_raw_parts_mut(TABLES as *mut u8, tables);
+        let rsdp = slice::from_raw_parts_mut(RSDP as *mut u8, 36);
+        if !link(slice::from_raw_parts(0x40000 as *const u8, commands), tables, &mut rsdp[..20]) {
+            return false;
+        }
+        publish(
+            tables, rsdp, slice::from_raw_parts_mut(FADT as *mut u8, 276),
+            slice::from_raw_parts_mut(XSDT as *mut u8, 512), cpus,
+        )
+    }
+}
+
+fn main() -> u8 {
+    linux::boot(2, platform)
+}

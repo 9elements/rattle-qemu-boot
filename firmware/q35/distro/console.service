@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[Unit]
+Description=Rattle offline test console
+After=systemd-user-sessions.service
+Conflicts=serial-getty@ttyS0.service
+
+[Service]
+Type=idle
+Environment=TERM=dumb HOME=/root USER=root
+ExecStart=/bin/bash -l
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyS0
+TTYReset=yes
+TTYVHangup=yes
+WorkingDirectory=/root
+Restart=always
+KillSignal=SIGHUP
+TimeoutStopSec=5s
+
+[Install]
+WantedBy=multi-user.target

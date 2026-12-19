@@ -35,6 +35,19 @@ fw_cfg:
     cmpq $0x10000000, INFO+16
     jb fw_error
 
+#ifdef DISTRO
+    mov $0x100000000, %rax
+    cmp %rax, INFO+16
+    jb fw_error
+    shl $5, %rax
+    cmp %rax, INFO+16
+    ja fw_error
+    mov INFO+16, %rax
+    dec %rax
+    test %rax, INFO+16
+    jnz fw_error
+    call chipset
+#endif
     read_item 0x19, DIR, 4
     mov DIR, %eax
     bswap %eax
@@ -48,7 +61,12 @@ fw_cfg:
     fetch config_name, 0x11000, 4096, 0
     fetch map_name, 0x10000, 2560, 4
     fetch kernel_name, 0x08000000, 0x04000000, 8
+#ifdef DISTRO
+    movl $0, INFO+12
+    call tables
+#else
     fetch initrd_name, 0x0c000000, 0x03000000, 12
+#endif
     ret
 
 /* RSI/ECX name including NUL, EDI destination, EBX capacity. Return length in EAX. */
@@ -142,3 +160,7 @@ linux_gdt:
 linux_gdt_ptr:
     .word linux_gdt_ptr - linux_gdt - 1
     .quad linux_gdt
+
+#ifdef DISTRO
+#include "../distro/platform.S"
+#endif

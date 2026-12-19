@@ -1,6 +1,9 @@
 # Rattle on QEMU Q35
 
-For an interactive Linux root shell, run `./firmware/q35/linux/run.sh shell`.
+For a 32 GiB Fedora Server guest with SMP, PCI, ACPI and persistent VirtIO storage,
+see [distribution boot and FWTS](distro/README.md).
+
+For the 256 MiB BusyBox shell, run `./firmware/q35/linux/run.sh shell`.
 See [Linux boot](linux/README.md) for the automated test, dependencies and handoff.
 
 ## First boot

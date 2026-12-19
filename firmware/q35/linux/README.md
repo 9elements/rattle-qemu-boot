@@ -66,7 +66,7 @@ QEMU exits on reset. The guest runs as root with a volatile initramfs and no net
 | 16–128 MiB | Kernel workspace |
 | 128–192 MiB, 192–240 MiB | Source bzImage, initramfs |
 
-## Results on 19 December 2026
+## Results on 20 December 2026
 
 QEMU 10.2.2, Fedora 44, [first-boot toolchain](../README.md#results-on-19-december-2026).
 All tests use the same 131,072-byte ROM.
@@ -84,11 +84,11 @@ All tests use the same 131,072-byte ROM.
 
 | Artifact | SHA-256 |
 |---|---|
-| BIOS | `a3722cf2c3a1c114cb4c19aebcda137c5579800e97d9be8e09c48c53aa86e537` |
+| BIOS | `850539a85cf2595b91831a79831639ec60bd479122919fc41b115b3040e6546b` |
 | Debian bzImage | `ed8f0dbdbefe3994093937f5ee934818ae902b88cb0b6bc423811c10d55b87b0` |
 | BusyBox initramfs | `ba0cf63b77a4076b420caaf36beea0e47ce2cd57d4c29038185eb0c4653aeda6` |
 
-The probe trace shows a call to generated `boot::main` at `0x210950`, the AL
+The probe trace shows a call to generated `boot::main` at `0x2110a0`, the AL
 write at `0xfffff1d7`, the far return at `0xfffff4d1` and probe entry at `0x1000200`.
 
 QEMU experiment only. The firmware trusts the host, compiler, kernel and initramfs.
