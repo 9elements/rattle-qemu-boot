@@ -9,14 +9,14 @@ cd "$src/../../../rattle"
 compiler=$(realpath "${RATTLE:-build/rattle}")
 stage=$(mktemp -d "$out/inputs.XXXXXXXX")
 python3 "$src/../checked.py" "$stage" "$compiler"
-inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_launch=$stage/q35_launch.rti" "boot=$src/main.rt,core,q35_ranges,q35_launch")
+inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_launch=$stage/q35_launch.rti" "q35_memory=$stage/q35_memory.rti" "boot=$src/main.rt,core,q35_ranges,q35_launch,q35_memory")
 flags=()
 stack=1048576
 if [[ ${2:-} == distro ]]; then
     dist=$src/../distro
     # Reserve 4 KiB above the stage stack for the assembly service frames.
     stack=1044480
-    inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_launch=$stage/q35_launch.rti" "q35_io=$stage/q35_io.rti" "linux=$src/main.rt,core,q35_ranges,q35_launch" "boot=$dist/main.rt,core,linux,q35_ranges,q35_io")
+    inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_launch=$stage/q35_launch.rti" "q35_memory=$stage/q35_memory.rti" "q35_io=$stage/q35_io.rti" "linux=$src/main.rt,core,q35_ranges,q35_launch,q35_memory" "boot=$dist/main.rt,core,linux,q35_ranges,q35_io")
     flags=(-DDISTRO "-Wa,-I$out")
     [[ $(stat -c %s "$out/kernel.pin") == 44 ]] || { echo "Invalid kernel.pin" >&2; exit 1; }
     sha256sum "$dist"/{main.rt,platform.S,block.S} "$out/kernel.pin"
@@ -41,7 +41,7 @@ if [[ ${2:-} == distro ]]; then
         grep -E "call[[:space:]]+.*<$symbol>" "$out/boot.dis"
     done
 fi
-for symbol in q35_launch::{profile,reset,layout,mappings,tree,handoff}; do
+for symbol in q35_launch::{profile,reset,layout,mappings,tree,handoff} q35_memory::validate; do
     grep -E "call[[:space:]]+.*<$symbol>" "$out/boot.dis"
 done
 cd "$src/.."
@@ -65,9 +65,9 @@ if [[ ${3:-} == diagnose || ${3:-} == test ]]; then
         cd "$src/../../../rattle"
         "$compiler" build --unproved --baseline --crate-name tables --output "$stage/tables" \
             --library-crates core "core=$stage/core.rti" "q35_ranges=$stage/q35_ranges.rti" \
-            "tables=$src/../table-test.rt,core,q35_ranges"
+            "q35_memory=$stage/q35_memory.rti" "tables=$src/../table-test.rt,core,q35_ranges,q35_memory"
         timeout 10 "$stage/tables"
-        echo 'Passed 1331 checksum cases and SMBIOS controls'
+        echo 'Passed 1331 checksum cases, SMBIOS and E820 controls'
     )
 fi
 sha256sum "$out/boot.rom"

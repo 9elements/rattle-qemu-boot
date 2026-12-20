@@ -66,6 +66,12 @@ def generate():
                  "size, capacity, descriptor fields, completion, cooperative DMA"))
     rows.append(("PCI resources", [count(io[cut:].splitlines()), 0, 0],
                  "allocation bounds and ordering, trusted BAR probes and writes"))
+    contracts((inner / "memory/src/lib.rt").read_text(), [
+        ("fn four(", "E820 byte decoding", "indices and little-endian values, core integer contracts"),
+        ("fn allowed(", "E820 entry policy", "exact usable extents, valid types, no overflow, Q35 profile"),
+        ("fn region(", "E820 reservations", "low memory, PC hole, NVS, SMBIOS, ECAM and chipset reservations"),
+        ("pub fn validate(", "E820 final map", "all pairs disjoint and ordered, coverage of kernel and high RAM, physical lifetime trusted"),
+    ])
     row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, dispatch")
     row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, PCI")
     row("Reset and paging", ["reset.S", "rom.ld"], 2, "reset state, ROM, scratch RAM, CPU features")

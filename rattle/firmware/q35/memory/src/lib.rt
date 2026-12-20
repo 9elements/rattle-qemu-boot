@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("x86_64-linux")]
+
+#[total]
+fn four(xs: &[u8], i: usize) -> u32
+    requires { i + 4 ≤ length xs.now }
+    ensures { result ≡ specs.four xs.now i }
+{
+    u32::from_le_bytes([xs[i], xs[i + 1], xs[i + 2], xs[i + 3]])
+}
+
+#[total]
+fn eight(xs: &[u8], i: usize) -> u64
+    requires { i + 8 ≤ length xs.now }
+    ensures { result ≡ specs.eight xs.now i }
+{
+    u64::from_le_bytes([
+        xs[i], xs[i + 1], xs[i + 2], xs[i + 3],
+        xs[i + 4], xs[i + 5], xs[i + 6], xs[i + 7],
+    ])
+}
+
+#[total]
+fn allowed(start: u64, end: u64, kind: u32, ram: u64) -> bool
+    requires { ram ≤ 137438953472 }
+    ensures { (result ≡ true) ↔ specs.legal start end kind ram }
+{
+    if start >= end { return false; }
+    if kind == 2 || kind == 4 { return true; }
+    kind == 1 && ((start == 0 && end == 0x9f000)
+        || (start == 0x100000 && ((ram <= 0x80000000 && end == ram)
+            || (ram >= 0x100000000 && end == 0x7fe00000)))
+        || (ram >= 0x100000000 && start == 0x100000000 && end == ram + 0x80000000))
+}
+
+#[total]
+fn entry(page: &[u8], i: usize, ram: u64) -> (bool, u64, u64)
+    requires { length page.now ≡ 4096 × i < 128 × ram ≤ 137438953472 }
+    ensures fields {
+        result.0 ≡ true → result.1 ≡ specs.start page.now i × result.2 ≡ specs.stop page.now i
+            × specs.legal result.1 result.2 (specs.kind page.now i) ram
+    }
+    ensures positive { result.0 ≡ true → result.1 < result.2 }
+    ensures low { result.0 ≡ true → i ≡ 2 → result.1 ≡ 1048576 × specs.kind page.now i ≡ 1 }
+{
+    let at = 0x2d0 + 20 * i;
+    let start = eight(page, at);
+    let len = eight(page, at + 8);
+    let kind = four(page, at + 16);
+    if len > u64::MAX - start || (i == 2 && (start != 0x100000 || kind != 1)) {
+        return (false, 0, 0);
+    }
+    let end = start + len;
+    (allowed(start, end, kind, ram), start, end)
+}
+
+#[total]
+fn region(page: &[u8], i: usize, base: u64, size: u64, kind: u32) -> bool
+    requires { length page.now ≡ 4096 × i < 128 }
+    ensures { (result ≡ true) ↔ specs.region page.now i base (base + size) kind }
+{
+    let at = 0x2d0 + 20 * i;
+    eight(page, at) == base && eight(page, at + 8) == size && four(page, at + 16) == kind
+}
+
+#[total]
+fn fixed(page: &[u8], ram: u64, count: usize) -> bool
+    requires { length page.now ≡ 4096 }
+    ensures low {
+        result ≡ true → specs.region page.now 0 0 651264 1 × specs.region page.now 1 651264 1048576 2
+    }
+    ensures reserved { result ≡ true → 4294967296 ≤ ram → 8 ≤ count × specs.reserved page.now }
+{
+    if !region(page, 0, 0, 0x9f000, 1) || !region(page, 1, 0x9f000, 0x61000, 2) {
+        return false;
+    }
+    ram < 0x100000000 || (count >= 8
+        && region(page, 3, 0x7fe00000, 0x100000, 4)
+        && region(page, 4, 0x7ff00000, 0x100000, 2)
+        && region(page, 5, 0xb0000000, 0x10000000, 2)
+        && region(page, 6, 0xfed1c000, 0x4000, 2))
+}
+
+#[total]
+pub fn validate(page: &[u8], ram: u64) -> bool
+    ensures low {
+        result ≡ true → specs.region page.now 0 0 651264 1 × specs.region page.now 1 651264 1048576 2
+    }
+    ensures reserved {
+        result ≡ true → 4294967296 ≤ ram → 8 ≤ specs.count page.now × specs.reserved page.now
+    }
+    ensures high {
+        result ≡ true → 4294967296 ≤ ram → (i : ℕ) × i < specs.count page.now
+            × specs.region page.now i 4294967296 (ram + 2147483648) 1
+    }
+    ensures bounds {
+        result ≡ true → length page.now ≡ 4096 × 3 ≤ specs.count page.now × specs.count page.now ≤ 128
+            × 268435456 ≤ ram × ram ≤ 137438953472
+    }
+    ensures entries {
+        result ≡ true → (i : ℕ) → i < specs.count page.now
+            → specs.legal (specs.start page.now i) (specs.stop page.now i) (specs.kind page.now i) ram
+    }
+    ensures ordered {
+        result ≡ true → (i j : ℕ) → i < j → j < specs.count page.now
+            → specs.stop page.now i ≤ specs.start page.now j
+    }
+    ensures kernel {
+        result ≡ true → specs.start page.now 2 ≡ 1048576 × specs.kind page.now 2 ≡ 1
+            × 268435456 ≤ specs.stop page.now 2
+    }
+{
+    if page.len() != 4096 || ram < 0x10000000 || ram > 128 << 30 {
+        return false;
+    }
+    let count = page[0x1e8] as usize;
+    if count < 3 || count > 128 { return false; }
+    if !fixed(page, ram, count) { return false; }
+    let mut high = 128;
+    let mut previous = 0_u64;
+    let mut i = 0;
+    while i < count {
+        let (valid, start, end) = entry(page, i, ram);
+        if !valid || start < previous || (i == 2 && end < 0x10000000) {
+            return false;
+        }
+        if ram >= 0x100000000 && region(page, i, 0x100000000, ram - 0x80000000, 1) {
+            high = i;
+        }
+        previous = end;
+        i += 1;
+    }
+    ram < 0x100000000 || high < count
+}

@@ -30,5 +30,39 @@ fn main() -> u8 {
     if sum % 256 != 0 { return 5; }
     anchor[12] = 25;
     if q35_ranges::smbios(&mut anchor, &mut bios, 196608) { return 6; }
+    map_tests()
+}
+
+fn map_tests() -> u8 {
+    let mut page = [0_u8; 4096];
+    let mut map = [0_u8; 40];
+    q35_ranges::put(&mut map, 8, 0x10000000);
+    q35_ranges::put(&mut map, 16, 1);
+    if !q35_ranges::small_map(&mut page, &map[..20], 0x10000000)
+        || !q35_memory::validate(&page, 0x10000000) { return 7; }
+    page[0x1e8] = 129;
+    if q35_memory::validate(&page, 0x10000000) { return 8; }
+    page[0x1e8] = 4;
+    q35_ranges::put(&mut page, 0x2d0 + 60, 0x0fffffff);
+    q35_ranges::put(&mut page, 0x2d0 + 68, 0x1000);
+    q35_ranges::put(&mut page, 0x2d0 + 76, 2);
+    if q35_memory::validate(&page, 0x10000000) { return 9; }
+    q35_ranges::put(&mut page, 0x2d0 + 60, 0x10000000);
+    if !q35_memory::validate(&page, 0x10000000) { return 10; }
+    q35_ranges::write(&mut page, 0x2d0 + 60, &u64::MAX.to_le_bytes());
+    if q35_memory::validate(&page, 0x10000000) { return 11; }
+
+    q35_ranges::put(&mut map, 8, 0x80000000);
+    q35_ranges::put(&mut map, 24, 1);
+    q35_ranges::put(&mut map, 28, 0x80000000);
+    q35_ranges::put(&mut map, 32, 7);
+    q35_ranges::put(&mut map, 36, 1);
+    if !q35_ranges::memory_map(&mut page, &map, 32 << 30)
+        || !q35_memory::validate(&page, 32 << 30) { return 12; }
+    page[0x2d0 + 76] = 1;
+    if q35_memory::validate(&page, 32 << 30) { return 13; }
+    page[0x2d0 + 76] = 4;
+    page[0x2d0 + 156] = 2;
+    if q35_memory::validate(&page, 32 << 30) { return 14; }
     0
 }

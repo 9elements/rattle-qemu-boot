@@ -8,10 +8,12 @@ checked(
         "//firmware/q35/ranges:q35_ranges",
         "//firmware/q35/io:q35_io",
         "//firmware/q35/launch:q35_launch",
+        "//firmware/q35/memory:q35_memory",
     ],
     sources = [
         "//firmware/q35/ranges:q35_ranges_files",
         "//firmware/q35/io:q35_io_files",
         "//firmware/q35/launch:q35_launch_files",
+        "//firmware/q35/memory:q35_memory_files",
     ],
 )

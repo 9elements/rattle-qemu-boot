@@ -36,6 +36,9 @@ fn prepare(
     if status != b'L' {
         return status;
     }
+    if !q35_memory::validate(page, ram) {
+        return b'E';
+    }
     let pages = q35_launch::handoff(needed);
     if pages == 0 || dword(page, 0x260) != needed {
         return b'S';

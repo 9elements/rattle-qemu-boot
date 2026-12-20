@@ -50,6 +50,16 @@ RSDP lengths and the SMBIOS anchor.
 address or describe hardware incorrectly. The caller must also supply a
 stable buffer at the address the OS will read.
 
+**Proved · E820 output.** The [final map check](../../rattle/firmware/q35/memory/src/lib.rt)
+reads the serialized Linux boot parameters. Acceptance implies that for
+any two declared records i < j, the end of i is at most the start of j.
+It also limits which addresses the OS may treat as usable RAM.
+
+**Assumed · Memory ownership.** The RAM size and Q35 device layout must
+match reality. The result holds for the bytes at validation. Keeping
+those bytes stable until Linux reads them still requires trusted code
+and cooperative DMA devices.
+
 ## Mechanism and limits
 
 | Status | Guarantee and scope |

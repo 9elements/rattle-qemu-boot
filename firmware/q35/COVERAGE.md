@@ -25,16 +25,20 @@
 | Other mappings | 48 | 0 | 0 | upper levels and W^X for RAM and ROM leaves, snapshot and page walk trusted |
 | VirtIO plan | 81 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
 | PCI resources | 59 | 0 | 0 | allocation bounds and ordering, trusted BAR probes and writes |
-| Linux parameters and copies | 0 | 0 | 73 | physical slices, nonaliasing, dispatch |
+| E820 byte decoding | 17 | 0 | 0 | indices and little-endian values, core integer contracts |
+| E820 entry policy | 32 | 0 | 0 | exact usable extents, valid types, no overflow, Q35 profile |
+| E820 reservations | 25 | 0 | 0 | low memory, PC hole, NVS, SMBIOS, ECAM and chipset reservations |
+| E820 final map | 51 | 0 | 0 | all pairs disjoint and ordered, coverage of kernel and high RAM, physical lifetime trusted |
+| Linux parameters and copies | 0 | 0 | 76 | physical slices, nonaliasing, dispatch |
 | Platform and tables | 0 | 0 | 76 | physical slices, DMA snapshots, PCI |
 | Reset and paging | 0 | 0 | 264 | reset state, ROM, scratch RAM, CPU features |
 | Input and handoff | 0 | 0 | 186 | fw_cfg, DMA, CPU state and Linux ABI |
 | Chipset, PCI and SMP | 0 | 0 | 349 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
 | Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
-| Build and evidence | 0 | 0 | 254 | Bazel graph, snapshots, cache and tool integrity |
+| Build and evidence | 0 | 0 | 257 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 981 | 0 | 1545 | See boundaries below |
+| Total | 1106 | 0 | 1551 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -94,8 +98,20 @@
   Further mutations bias the sum, omit a byte from the anchor checksum
   and return a zero execution extent on a successful kernel parse.
 * Each successful E820 builder writes a count within the zero page limits
-  (3–128 or 8–128). Global ownership, sorting, completeness and preservation
-  through subsequent writes remain open. Clearing the page and the eight-byte
+  (3–128 or 8–128). A separate [validator](../../rattle/firmware/q35/memory/src/lib.rt)
+  reads the final 4 KiB page after bzImage preparation. Its [specification](../../rattle/firmware/q35/memory/specs/Lib.antt)
+  decodes the count at 488 and every 20-byte record starting at 720.
+  Acceptance implies positive lengths, no overflow, and for every pair
+  i < j the end of i is at most the start of j. Usable entries are limited
+  to the specified Q35 RAM intervals. Entry 2 covers the kernel workspace.
+  The large profile requires high RAM and the exact NVS, SMBIOS, ECAM
+  and chipset reservations. Unlisted ranges can remain holes.
+* Memory controls change byte order, admit reserved RAM, alter the NVS type
+  or skip the overlap check. Host cases cover both valid profiles, count
+  overflow, adjacent ranges, overlap, address overflow, missing high RAM
+  and a reservation relabeled usable. Physical ownership, correspondence
+  to the actual devices and preservation until OS consumption remain open.
+* Clearing the page and the eight-byte
   setup chain produces all zeroes. A successful bzImage result fits both the
   source and the 112 MiB destination and covers the entry offset.
   The returned init_size covers the payload. The adapter checks agreement
@@ -122,6 +138,21 @@
   adapters](BOUNDARIES.md) must supply the actual addresses and lengths.
   W^X, fault delivery and DMA behavior are tested or trusted.
 
+## Controls on 20 December 2026
+
+| Checked library | Rejected source mutations | Stale source rejections | Missing or stale artifacts |
+|---|---:|---:|---:|
+| ranges | 15 | 15 | 8 |
+| io | 4 | 4 | 8 |
+| launch | 7 | 7 | 8 |
+| memory | 4 | 4 | 8 |
+
+Each source mutation first failed the freshness check, then failed its
+named proof obligation on rebuild. Artifact cases delete or replace the
+theorem, typed theorem, interface and object in a temporary Bazel package.
+These are per-library runs. The [Linux probe](linux/README.md) and
+[Fedora tests](distro/README.md) use the combined objects.
+
 ## Replay
 
 From the repository root with Bazelisk as `bazel`, Python 3.11+ and the patched compiler
@@ -130,6 +161,9 @@ From the repository root with Bazelisk as `bazel`, Python 3.11+ and the patched 
 (cd rattle && bazel build //firmware/q35:checked)
 python3 firmware/q35/proof-test.py ../rattle-q35-artifacts/controls
 python3 firmware/q35/coverage.py
+./firmware/q35/test.sh
+./firmware/q35/linux.sh ../rattle-q35-artifacts/host
+./firmware/q35/linux/run.sh test
 ./firmware/q35/distro/run.sh diagnose
 ```
 

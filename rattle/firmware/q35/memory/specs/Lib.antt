@@ -1,0 +1,44 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+from native.List use get_or
+from Rattle.core.specs.Numbers.Bits use of_little_endian
+
+abbrev pub four : List ℕ → ℕ → ℕ
+four xs i = of_little_endian [
+    get_or xs i 0, get_or xs (i + 1) 0, get_or xs (i + 2) 0, get_or xs (i + 3) 0 ]
+
+abbrev pub eight : List ℕ → ℕ → ℕ
+eight xs i = of_little_endian [
+    get_or xs i 0, get_or xs (i + 1) 0, get_or xs (i + 2) 0, get_or xs (i + 3) 0,
+    get_or xs (i + 4) 0, get_or xs (i + 5) 0, get_or xs (i + 6) 0, get_or xs (i + 7) 0 ]
+
+abbrev pub count : List ℕ → ℕ
+count xs = get_or xs 488 0
+
+abbrev pub start : List ℕ → ℕ → ℕ
+start xs i = eight xs (720 + 20 * i)
+
+abbrev pub stop : List ℕ → ℕ → ℕ
+stop xs i = start xs i + eight xs (720 + 20 * i + 8)
+
+abbrev pub kind : List ℕ → ℕ → ℕ
+kind xs i = four xs (720 + 20 * i + 16)
+
+abbrev pub legal : (start end kind ram : ℕ) → Type 0
+legal a b k ram = (a < b) × (b < 18446744073709551616)
+    × (k ≡ 2 ⊎ k ≡ 4 ⊎ k ≡ 1 × (
+        (a ≡ 0 × b ≡ 651264)
+        ⊎ (a ≡ 1048576 × ((ram ≤ 2147483648 × b ≡ ram) ⊎ (4294967296 ≤ ram × b ≡ 2145386496)))
+        ⊎ (4294967296 ≤ ram × a ≡ 4294967296 × b ≡ ram + 2147483648)))
+
+abbrev pub region : List ℕ → (i a b k : ℕ) → Type 0
+region xs i a b k = start xs i ≡ a × stop xs i ≡ b × kind xs i ≡ k
+
+abbrev pub reserved : List ℕ → Type 0
+reserved xs = region xs 3 2145386496 2146435072 4
+    × region xs 4 2146435072 2147483648 2
+    × region xs 5 2952790016 3221225472 2
+    × region xs 6 4275159040 4275175424 2

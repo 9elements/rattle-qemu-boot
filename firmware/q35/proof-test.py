@@ -31,6 +31,11 @@ controls = {"ranges": [
     ("lib.rt", "ring[6] = size as u32", "ring[6] = 0", "descriptor-returns-clause-size_field-goal"),
     ("lib.rt", "used as usize == requested + 1", "used as usize == requested", "completed-returns-goal"),
     ("lib.rt", "(base + size) as u32", "(base + size - 1) as u32", "allocate-returns-clause-range-goal"),
+], "memory": [
+    ("lib.rt", "xs[i + 6], xs[i + 7]", "xs[i + 7], xs[i + 6]", "eight-returns-goal"),
+    ("lib.rt", "end == 0x7fe00000", "end == 0x80000000", "allowed-returns-goal"),
+    ("lib.rt", "0x7fe00000, 0x100000, 4", "0x7fe00000, 0x100000, 2", "fixed-returns-clause-reserved-goal"),
+    ("lib.rt", "start < previous", "start < previous && i == 0", "validate-loop-i-preserved-goal"),
 ], "launch": [
     ("lib.rt", "0xfff3 + displacement", "0xfff2 + displacement", "reset-returns-goal"),
     ("lib.rt", "0x61000 + 4096", "0x61000 + 2048", "ap_stack-returns-clause-valid-goal"),

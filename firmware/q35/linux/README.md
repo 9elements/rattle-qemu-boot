@@ -47,6 +47,8 @@ QEMU exits on reset. The guest runs as root with a volatile initramfs and no net
    the command line and copies the protected-mode image. The loader accepts
    relocatable 64-bit bzImages with protocol 2.12+, preferred address 16 MiB
    and initialization footprint at most 112 MiB.
+   A [second check](../../../rattle/firmware/q35/memory/src/lib.rt) decodes
+   the finished E820 page. A rejected map returns `E` before the payload copy.
 4. Only a return of `L` enables the [Linux 64-bit entry](https://docs.kernel.org/arch/x86/boot.html).
    The adapter routes legacy PIC interrupts through local APIC LINT0, sets CS to
    `0x10`, DS/ES/SS to `0x18` and RSI to `0x90000`. It transfers control at
@@ -85,11 +87,11 @@ The 131,072-byte BIOS is common to all tests except the two explicit NX mutation
 
 | Artifact | SHA-256 |
 |---|---|
-| BIOS | `b0ed1db6a35851d8d55e6fc8fab75d855f25426d938caae6ef9af1049191c9fc` |
+| BIOS | `26265b483644872d4e97f20f23175178027177d305a16620de5b7bc2a648fe55` |
 | Debian bzImage | `ed8f0dbdbefe3994093937f5ee934818ae902b88cb0b6bc423811c10d55b87b0` |
 | BusyBox initramfs | `ba0cf63b77a4076b420caaf36beea0e47ce2cd57d4c29038185eb0c4653aeda6` |
 
-The probe trace shows a call to generated `boot::main` at `0x20d670`, the AL
+The probe trace shows a call to generated `boot::main` at `0x20f120`, the AL
 write at `0xffffe2e2`, the far return at `0xffffe8e9` and probe entry at `0x1000200`.
 
 QEMU experiment only. The firmware trusts the host, compiler, kernel and initramfs.
