@@ -41,6 +41,15 @@ build [checks the proof manifest](COVERAGE.md#replay) and links the library's
 prebuilt object. The theorem and object come from separate Bazel actions.
 Their correspondence still relies on the compiler and build system.
 
+**Proved · Table output.** A successful [checksum repair](COVERAGE.md#checked-contracts)
+leaves the selected bytes summing to zero modulo 256. Only the checksum
+byte may change. Successful installation implies valid sums for both
+RSDP lengths and the SMBIOS anchor.
+
+**Assumed · Meaning.** A table with a valid sum can still contain a wrong
+address or describe hardware incorrectly. The caller must also supply a
+stable buffer at the address the OS will read.
+
 ## Mechanism and limits
 
 | Status | Guarantee and scope |

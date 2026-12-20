@@ -11,6 +11,9 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2] / "rattle"
 controls = {"ranges": [
+    ("lib.rt", "total = 0_u8", "total = 1_u8", "residue-loop-value-init-goal"),
+    ("lib.rt", "length, needed as u32)", "length, 0)", "setup-returns-clause-extent-goal"),
+    ("lib.rt", "checksum(anchor, 5, 0, 24)", "checksum(anchor, 5, 0, 23)", "smbios-returns-clause-anchor_sum-goal"),
     ("lib.rt", "map <= 2560", "map <= 2561", "boot_sizes-returns-goal"),
     ("lib.rt", "size == reported", "size != reported", "kernel_size-returns-goal"),
     ("lib.rt", "cpus <= 8 && root", "cpus <= 9 && root", "platform_sizes-returns-goal"),

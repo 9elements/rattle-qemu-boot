@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #![targets("x86_64-linux")]
 
-ghost { from native.List use set, get_elem?, replicate };
+ghost { from native.List use set, get_elem?, replicate, take, drop };
 #[total]
 pub fn within(start: usize, length: usize, capacity: usize) -> bool
     ensures { (result ≡ true) ↔ (start + length ≤ capacity) }
@@ -32,22 +32,44 @@ pub fn smbios_size(rom: usize) -> u8
 }
 
 #[total]
+fn residue(data: &[u8]) -> u8
+    ensures { result ≡ specs.sum data.now % 256 }
+{
+    let mut total = 0_u8;
+    for value in data {
+        total = total.wrapping_add(*value);
+    }
+    total
+}
+
+#[total]
+fn balance(data: &mut [u8], at: usize)
+    requires { at < length data.old }
+    ensures sum { specs.sum data.new % 256 ≡ 0 }
+    ensures field { (v : ℕ) × data.new ≡ set data.old at v }
+{
+    let sum = residue(data);
+    data[at] = data[at].wrapping_sub(sum);
+}
+
+#[total]
 pub fn checksum(data: &mut [u8], at: usize, start: usize, len: usize) -> bool
+    ensures whole { result ≡ true → start ≡ 0 → len ≡ length data.old → specs.sum data.new % 256 ≡ 0 }
+    ensures unchanged { result ≡ false → data.new ≡ data.old }
+    ensures frame { result ≡ true → (v : ℕ) × data.new ≡ set data.old at v }
+    ensures zero { result ≡ true → specs.sum (drop start (take (start + len) data.new)) % 256 ≡ 0 }
     ensures { (result ≡ true) ↔ (start + len ≤ length data.old × start ≤ at × at < start + len) }
 {
     if !checksum_slot(at, start, len, data.len()) {
         return false;
     }
-    let mut sum = 0_u8;
-    for &byte in &data[start..start + len] {
-        sum = sum.wrapping_add(byte);
-    }
-    data[at] = data[at].wrapping_sub(sum);
+    balance(&mut data[start..start + len], at - start);
     true
 }
 
 #[total]
 pub fn smbios(anchor: &mut [u8], bios: &mut [u8], rom: usize) -> bool
+    ensures anchor_sum { result ≡ true → specs.sum anchor.new % 256 ≡ 0 }
     ensures encoding { result ≡ true → bios.new ≡ set bios.old 9 (rom / 65536 - 1) }
     ensures { result ≡ true → (length anchor.old ≡ 24) × 24 ≤ length bios.old × 65536 ≤ rom × rom ≤ 16711680 }
 {
@@ -206,6 +228,7 @@ pub fn link(commands: &[u8], tables: &mut [u8], rsdp: &mut [u8]) -> bool
 
 #[total]
 fn fixed_description(old: &[u8], new: &mut [u8]) -> bool
+    ensures table_sum { result ≡ true → specs.sum new.new % 256 ≡ 0 }
     ensures { result ≡ true → length old.now ≡ 244 × length new.old ≡ 276 }
 {
     if new.len() != 276 || old.len() != 244 || old[8] != 3 || old[220] != 1 || dword(old, 224) != 0x620
@@ -230,6 +253,7 @@ fn fixed_description(old: &[u8], new: &mut [u8]) -> bool
 
 #[total]
 fn interrupts(table: &mut [u8], cpus: usize) -> bool
+    ensures table_sum { result ≡ true → specs.sum table.new % 256 ≡ 0 }
     ensures { result ≡ true → 44 ≤ length table.old }
 {
     if table.len() < 44 || table[8] != 3 {
@@ -259,12 +283,15 @@ fn interrupts(table: &mut [u8], cpus: usize) -> bool
         pos += len;
     }
     table[8] = 7;
-    io_apic && enabled == cpus && checksum(table, 9, 0, table.len())
+    if !io_apic || enabled != cpus { return false; }
+    checksum(table, 9, 0, table.len())
 }
 
 // Share the relocated FADT between the legacy root and the new 64-bit root.
 #[total]
 pub fn publish(tables: &mut [u8], rsdp: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8], cpus: usize) -> bool
+    ensures legacy_sum { result ≡ true → specs.sum (take 20 rsdp.new) % 256 ≡ 0 }
+    ensures rsdp_sum { result ≡ true → specs.sum rsdp.new % 256 ≡ 0 }
     ensures { result ≡ true → length rsdp.old ≡ 36 × length xsdt.old ≡ 512 × length tables.old ≤ 524288 }
 {
     if rsdp.len() != 36 || xsdt.len() != 512 || tables.len() > 0x80000 {
@@ -487,19 +514,20 @@ fn clear_chain(chain: &mut [u8])
 }
 
 #[total]
-pub fn setup(page: &mut [u8], kernel: &[u8], cmd_len: usize, initrd: usize) -> (u8, usize, usize)
+pub fn setup(page: &mut [u8], kernel: &[u8], cmd_len: usize, initrd: usize) -> (u8, usize, usize, u32)
     requires { length page.old ≡ 4096 }
     ensures payload { result.0 ≡ 76 → 1024 ≤ result.1 × 512 < result.2 × result.1 + result.2 ≤ length kernel.now × result.2 ≤ 117440512 }
+    ensures extent { result.0 ≡ 76 → result.2 ≤ result.3 × result.3 ≤ 117440512 }
     ensures parameters { result.0 ≡ 76 → 0 < cmd_len × cmd_len ≤ 2047 × initrd ≤ 50331648 }
 {
     if initrd > 0x03000000 || cmd_len == 0 || cmd_len > 2047 {
-        return (b'S', 0, 0);
+        return (b'S', 0, 0, 0);
     }
     // Only relocatable x86-64 bzImages with a complete protocol 2.12+ setup header.
     if kernel.len() < 0x290 || word(kernel, 0x1fe) != 0xaa55 || kernel[0x200] != 0xeb
         || &kernel[0x202..0x206] != b"HdrS" || word(kernel, 0x206) < 0x20c
         || kernel[0x211] & 1 == 0 || kernel[0x234] == 0 || word(kernel, 0x236) & 1 == 0 {
-        return (b'H', 0, 0);
+        return (b'H', 0, 0, 0);
     }
     let header_end = 0x202 + kernel[0x201] as usize;
     let setup = if kernel[0x1f1] == 0 { 4 } else { kernel[0x1f1] as usize };
@@ -512,7 +540,7 @@ pub fn setup(page: &mut [u8], kernel: &[u8], cmd_len: usize, initrd: usize) -> (
         || needed > IMAGE - LOAD || align == 0 || align & (align - 1) != 0 || LOAD % align != 0
         || qword(kernel, 0x258) != LOAD as u64 || cmd_len > dword(kernel, 0x238) as usize
         || (initrd != 0 && INITRD + initrd - 1 > dword(kernel, 0x22c) as usize) {
-        return (b'S', 0, 0);
+        return (b'S', 0, 0, 0);
     }
 
     write(page, 0x1f1, &kernel[0x1f1..header_end]);
@@ -522,7 +550,7 @@ pub fn setup(page: &mut [u8], kernel: &[u8], cmd_len: usize, initrd: usize) -> (
     put(page, 0x21c, initrd as u32);
     put(page, 0x228, CMDLINE as u32);
     clear_chain(&mut page[0x250..0x258]);
-    (b'L', offset, length)
+    (b'L', offset, length, needed as u32)
 }
 
 // FIPS 180-4, sections 4.2.2, 5.3.3 and 6.2. The digest covers exactly the file bytes.
@@ -660,6 +688,10 @@ pub fn install(page: &mut [u8], commands: &[u8], tables: &mut [u8], rsdp: &mut [
                anchor: &mut [u8], bios: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8],
                cpus: usize, rom: usize) -> bool
     requires { length page.old ≡ 4096 }
+    ensures checksums {
+        result ≡ true → specs.sum anchor.new % 256 ≡ 0 × specs.sum rsdp.new % 256 ≡ 0
+            × specs.sum (take 20 rsdp.new) % 256 ≡ 0
+    }
     ensures {
         result ≡ true → length rsdp.old ≡ 36 × length commands.now % 128 ≡ 0
             × length tables.old ≤ 524288 × length xsdt.old ≡ 512 × length anchor.old ≡ 24

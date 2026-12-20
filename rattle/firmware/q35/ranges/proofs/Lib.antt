@@ -5,12 +5,71 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Text.Pattern use same_bytes
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same
-from Rattle.q35_ranges.crate.needs use small_map-returns-goal, memory_map-returns-goal
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
+from native.List use set, get_elem?, length, drop, take, drop_left, take_left, length-append, take-length
+from native.List use take-append-drop, take-set, take-set_of_le, drop-set_of_lt, drop-set-add
+from std.List use List, ◌++◌, [], ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌
+from Rattle.q35_ranges.specs use sum
+from Rattle.q35_ranges.crate.needs use
+    small_map-returns-goal, memory_map-returns-goal, balance-returns-clause-sum-goal,
+    checksum-returns-clause-zero-goal, checksum-returns-clause-frame-goal, checksum-returns-clause-whole-goal
 
 pub ruleset default_tactic = (auto, at_set_same, same_bytes)
+
+sum_set : (xs : List ℕ) (i old value : ℕ) → get_elem? xs i ≡ some old
+    → sum (set xs i value) + old ≡ sum xs + value
+sum_set [] _ _ _ found = absurd (grind only found)
+sum_set (x ∷ xs) zero old value found = grind only found
+sum_set (x ∷ xs) (suc i) old value found =
+    let step = sum_set xs i old value found in omega only step
+
+pub balance-returns-clause-sum {𝓁} : balance-returns-clause-sum-goal {𝓁}
+balance-returns-clause-sum known =
+    let step = sum_set known.args.data.old known.args.at known.element-data.value
+                   known.wrapping_sub-data.result known.element-data.is in grind auto
+
+middle : (a b c : List ℕ) (start len : ℕ) → length a ≡ start → length b ≡ len
+    → drop start (take (start + len) ((a ++ b) ++ c)) ≡ b
+middle a b c start len front inside =
+    let size = length-append a b in
+    let left = take_left (a ++ b) c in
+    let right = drop_left a b in grind
+
+pub checksum-returns-clause-zero {𝓁} : checksum-returns-clause-zero-goal {𝓁}
+checksum-returns-clause-zero known _ =
+    let a = known.args.start in
+    let n = known.args.len in
+    let xs = known.args.data.old in
+    let part = middle (take a (take (a + n) xs)) known.index.result.new (drop (a + n) xs)
+        a n (grind auto) (grind auto) in grind auto
+
+rejoin : (xs : List ℕ) (a i end v : ℕ) → a ≤ i → i < end
+    → (take a (take end xs) ++ set (drop a (take end xs)) (i - a) v) ++ drop end xs ≡ set xs i v
+rejoin xs a i end v low high =
+    let prefix = take-set_of_le a (take end xs) i v low in
+    let field = drop-set-add a (take end xs) (i - a) v in
+    let suffix = drop-set_of_lt end xs i v high in
+    let first = take-set end xs i v in
+    let inner = take-append-drop a (set (take end xs) i v) in
+    let whole = take-append-drop end (set xs i v) in grind
+
+pub checksum-returns-clause-frame {𝓁} : checksum-returns-clause-frame-goal {𝓁}
+checksum-returns-clause-frame known _ =
+    let (v, set_at) = known.balance.ensures.field in
+    let start = known.args.start in
+    let frame = rejoin known.args.data.old start known.args.at (start + known.args.len) v
+        (grind auto) (grind auto) in (v, grind auto)
 
 pub small_map-returns {𝓁} : small_map-returns-goal {𝓁}
 small_map-returns known _ = (known.loop-pos.count, grind (auto, at_set_same), grind auto, grind auto)
 
 pub memory_map-returns {𝓁} : memory_map-returns-goal {𝓁}
 memory_map-returns known _ = (known.if-not-placed-2.count, grind (auto, at_set_same), grind auto, grind auto)
+
+pub checksum-returns-clause-whole {𝓁} : checksum-returns-clause-whole-goal {𝓁}
+checksum-returns-clause-whole known ok start len =
+    let good = checksum-returns-clause-zero known ok in
+    let all = take-length known.args.data.new in grind auto

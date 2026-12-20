@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("x86_64-linux")]
+
+fn main() -> u8 {
+    let source = [0xff_u8, 0x80, 1, 0, 0x7f, 0xfe, 2, 0xff, 0x21];
+    for start in 0..11 {
+        for len in 0..11 {
+            for at in 0..11 {
+                let mut data = source;
+                let valid = start + len <= data.len() && start <= at && at < start + len;
+                if q35_ranges::checksum(&mut data, at, start, len) != valid { return 1; }
+                let mut sum = 0_usize;
+                for i in 0..data.len() {
+                    if (!valid || i != at) && data[i] != source[i] { return 2; }
+                    if start <= i && i < start + len { sum += data[i] as usize; }
+                }
+                if valid && sum % 256 != 0 { return 3; }
+            }
+        }
+    }
+    let mut anchor = [0_u8; 24];
+    let mut bios = [0_u8; 24];
+    q35_ranges::write(&mut anchor, 0, b"_SM3_");
+    anchor[6] = 24;
+    anchor[12] = 24;
+    bios[1] = 24;
+    if !q35_ranges::smbios(&mut anchor, &mut bios, 196608) || bios[9] != 2 { return 4; }
+    let mut sum = 0_usize;
+    for byte in &anchor { sum += *byte as usize; }
+    if sum % 256 != 0 { return 5; }
+    anchor[12] = 25;
+    if q35_ranges::smbios(&mut anchor, &mut bios, 196608) { return 6; }
+    0
+}

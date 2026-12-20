@@ -3,7 +3,15 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from RattleGenerated.Prelude use ⊤, true, length, ◌%◌, ◌-◌, ◌≡◌, ◌≤◌
-from Rattle.q35_ranges.crate.given use matches-given, link-given, interrupts-given, publish-given, small_map-given, memory_map-given
+from Prim.Native.Nat use ◌+◌
+from Rattle.q35_ranges.crate.given use residue-given, matches-given, link-given, interrupts-given, publish-given, small_map-given, memory_map-given
+use Rattle.q35_ranges.specs as specs
+
+abbrev pub residue {𝓁} : residue-given {𝓁, _}
+residue = record {
+  loop-value = λ now. (now.total + specs.sum now.value-iterator) % 256 ≡ specs.sum now.args.data.now % 256;
+  loop-value-measure = λ now. length now.value-iterator;
+}
 
 abbrev pub link {𝓁} : link-given {𝓁, _}
 link = record {

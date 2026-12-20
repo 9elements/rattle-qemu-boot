@@ -32,12 +32,12 @@ fn prepare(
         return b'M';
     }
     let cmd = &config[HEADER..];
-    let (status, offset, length) = setup(page, kernel, cmd.len(), initrd);
+    let (status, offset, length, needed) = setup(page, kernel, cmd.len(), initrd);
     if status != b'L' {
         return status;
     }
-    let pages = q35_launch::handoff(dword(page, 0x260));
-    if pages == 0 {
+    let pages = q35_launch::handoff(needed);
+    if pages == 0 || dword(page, 0x260) != needed {
         return b'S';
     }
     unsafe { transfer(cmd, &kernel[offset..offset + length], pages); }

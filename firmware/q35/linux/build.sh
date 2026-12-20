@@ -61,5 +61,13 @@ python3 pack.py --linux "$out/loader.bin" "$out/boot.rom" --elf "$out/boot.elf"
 python3 -B launch.py "$out" "$stage" "$compiler" boot loader "${2:-}"
 if [[ ${3:-} == diagnose || ${3:-} == test ]]; then
     python3 -B launch-test.py "$out" "$stage" "$compiler"
+    (
+        cd "$src/../../../rattle"
+        "$compiler" build --unproved --baseline --crate-name tables --output "$stage/tables" \
+            --library-crates core "core=$stage/core.rti" "q35_ranges=$stage/q35_ranges.rti" \
+            "tables=$src/../table-test.rt,core,q35_ranges"
+        timeout 10 "$stage/tables"
+        echo 'Passed 1331 checksum cases and SMBIOS controls'
+    )
 fi
 sha256sum "$out/boot.rom"

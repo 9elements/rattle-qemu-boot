@@ -6,17 +6,17 @@
 | Range predicate | 7 | 0 | 0 | exact containment on x86-64 |
 | ACPI field bounds | 12 | 0 | 0 | checksum position and relocation width |
 | SMBIOS size | 7 | 0 | 0 | exact 64 KiB encoding |
-| Checksum update | 14 | 0 | 0 | slot validity, checksum algebra open |
-| SMBIOS anchor and type 0 | 18 | 0 | 0 | size field proved, remaining records opaque |
+| Checksum update | 33 | 0 | 0 | sum modulo 256, one-byte frame, no writes on rejection |
+| SMBIOS anchor and type 0 | 19 | 0 | 0 | size and anchor sum proved, remaining records opaque |
 | Byte access | 37 | 0 | 0 | caller bounds, endian and copy semantics |
-| ACPI linking and publication | 214 | 0 | 0 | termination, bounds, graph and AML semantics open |
+| ACPI linking and publication | 219 | 0 | 0 | RSDP sums, FADT and MADT repair, graph and AML semantics open |
 | E820 | 104 | 0 | 0 | successful entry count and page bounds, ownership open |
 | Boot parameters | 26 | 0 | 0 | command length and initrd profile |
 | Zero page | 14 | 0 | 0 | 4096 zero bytes and setup chain clearing |
-| bzImage | 36 | 0 | 0 | entry coverage and copy bounds, protocol semantics open |
+| bzImage | 37 | 0 | 0 | entry, payload and init_size bounds, protocol semantics open |
 | SHA-256 | 53 | 0 | 0 | access bounds and termination, algorithm equivalence open |
 | Digest check | 43 | 0 | 0 | exact 32-byte comparison, trusted pin and DMA |
-| Adapter inputs | 41 | 0 | 0 | exact length gates, snapshot and pointer provenance trusted |
+| Adapter inputs | 45 | 0 | 0 | exact length gates, snapshot and pointer provenance trusted |
 | Reset, A20 and APs | 29 | 0 | 0 | jump arithmetic, port bits and stack intervals, CPU semantics trusted |
 | Stage permissions | 11 | 0 | 0 | classification by segment starts, correct manifest assumed |
 | Load layout | 45 | 0 | 0 | segment bounds, file lengths and entry, loader copy and zeroing trusted |
@@ -32,9 +32,9 @@
 | Chipset, PCI and SMP | 0 | 0 | 349 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
 | Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
-| Build and evidence | 0 | 0 | 246 | Bazel graph, snapshots, cache and tool integrity |
+| Build and evidence | 0 | 0 | 254 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 951 | 0 | 1537 | See boundaries below |
+| Total | 981 | 0 | 1545 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -77,17 +77,29 @@
 * All listed functions are total for inputs satisfying their preconditions.
   Slice access requires the indicated byte range. ACPI checks cover relocation
   width, checksum destination, command and entry bounds, and termination.
-  SMBIOS checks the anchor and type 0 header and proves the ROM-size field
-  encodes the supplied size. Other SMBIOS records pass through unchanged
-  by inspection. Graph integrity, cross-table consistency, AML, hardware
-  agreement and the resulting checksum sums remain open.
+  The [sum](../../rattle/firmware/q35/ranges/specs/Lib.antt) is ordinary
+  addition over a list of bytes. The repair leaves the selected interval
+  summing to zero modulo 256 and can change only its checksum byte. A
+  rejected repair leaves the entire buffer unchanged. These guarantees
+  apply to each call, including subranges inside larger buffers.
+* Successful installation implies zero residues for the SMBIOS anchor and
+  both the 20-byte and 36-byte RSDP. The individual FADT and MADT writers
+  also prove zero residue on success. Later writes to other tables, graph
+  integrity, AML and hardware consistency still need separate proofs.
+  SMBIOS type 0 encodes the supplied ROM size. Other records remain opaque.
+  [Host tests](table-test.rt) exercise 1,331 slot and interval combinations
+  plus a valid and a malformed SMBIOS length.
 * Mutations admit the first byte past the checksum range, allow nine-byte
   relocations, encode one extra ROM block or ignore a range offset.
+  Further mutations bias the sum, omit a byte from the anchor checksum
+  and return a zero execution extent on a successful kernel parse.
 * Each successful E820 builder writes a count within the zero page limits
   (3–128 or 8–128). Global ownership, sorting, completeness and preservation
   through subsequent writes remain open. Clearing the page and the eight-byte
   setup chain produces all zeroes. A successful bzImage result fits both the
   source and the 112 MiB destination and covers the entry offset.
+  The returned init_size covers the payload. The adapter checks agreement
+  with the zero page before handing the extent to the page-count function.
 * SHA-256 loops terminate within slice bounds. The comparator accepts exactly
   equal 32-byte strings. Round, padding and serialization equivalence still
   rely on review and differential tests. No claim about collision resistance.
