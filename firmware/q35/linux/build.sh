@@ -13,7 +13,7 @@ inputs=("q35_ranges=$stage/q35_ranges.rti" "boot=$src/main.rt,core,q35_ranges")
 flags=()
 if [[ ${2:-} == distro ]]; then
     dist=$src/../distro
-    inputs=("q35_ranges=$stage/q35_ranges.rti" "linux=$src/main.rt,core" "boot=$dist/main.rt,core,linux,q35_ranges")
+    inputs=("q35_ranges=$stage/q35_ranges.rti" "linux=$src/main.rt,core,q35_ranges" "boot=$dist/main.rt,core,linux,q35_ranges")
     flags=(-DDISTRO "-Wa,-I$out")
     [[ $(stat -c %s "$out/kernel.pin") == 44 ]] || { echo "Invalid kernel.pin" >&2; exit 1; }
     sha256sum "$dist"/{main.rt,sha256.rt,platform.S,block.S} "$out/kernel.pin"

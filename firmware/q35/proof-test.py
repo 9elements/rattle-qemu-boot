@@ -11,6 +11,9 @@ import tempfile
 root = Path(__file__).resolve().parents[2] / "rattle"
 package = Path("firmware/q35/ranges")
 controls = [
+    ("lib.rt", "&& at < start + len", "&& at <= start + len", "checksum_slot-returns-goal"),
+    ("lib.rt", "width == 4 || width == 8", "width == 4 || width == 9", "relocation-returns-goal"),
+    ("lib.rt", "(rom / 65536 - 1) as u8", "(rom / 65536) as u8", "smbios_size-returns-goal"),
     ("lib.rt", "length <= capacity - start", "length <= capacity", "within-returns-goal"),
 ]
 
@@ -38,7 +41,7 @@ def test(out):
         build(target, out / "positive.log")
         build(target, out / "current.log", True)
         stem = root / "bazel-bin" / label / "q35_ranges"
-        for ext in ("theorem", "typing", "rti", "rto"):
+        for ext in (() if "--mutations" in sys.argv else ("theorem", "typing", "rti", "rto")):
             artifact = stem.with_suffix("." + ext)
             artifact.unlink()
             build(target, out / f"missing-{ext}.log", True, "not up-to-date")

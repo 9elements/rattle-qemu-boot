@@ -24,9 +24,22 @@ def row(name, files, status, assumptions):
 
 
 def generate():
-    row("Range predicate", [inner / "ranges/src/lib.rt"], 0, "x86-64 MIR, core contracts")
+    library = (inner / "ranges/src/lib.rt").read_text()
+    groups = [
+        ("pub fn within(", "Range predicate", "exact containment on x86-64"),
+        ("pub fn checksum_slot(", "ACPI field bounds", "checksum position and relocation width"),
+        ("pub fn smbios_size(", "SMBIOS size", "exact 64 KiB encoding"),
+        ("pub fn checksum(", "Checksum update", "slot validity, checksum algebra open"),
+        ("pub fn smbios(", "SMBIOS anchor and type 0", "size field proved, remaining records opaque"),
+        ("pub fn word(", "Byte access", "caller bounds, endian and copy semantics"),
+        ("fn patch(", "ACPI linking and publication", "termination, bounds, graph and AML semantics open"),
+    ]
+    starts = [library.rindex("#[total]", 0, library.index(key)) for key, _, _ in groups]
+    starts[0] = 0
+    for (_, name, note), start, end in zip(groups, starts, starts[1:] + [len(library)]):
+        rows.append((name, [count(library[start:end].splitlines()), 0, 0], note))
     row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, header and E820 checks")
-    row("Platform and tables", ["distro/main.rt"], 2, "DMA snapshots, memory map, ACPI graph, SMBIOS, PCI")
+    row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, E820, PCI")
     row("Kernel digest", ["distro/sha256.rt"], 1, "SHA-256 implementation and trusted pin")
     row("Reset and paging", ["reset.S", "rom.ld"], 2, "reset state, ROM, scratch RAM, CPU features")
     row("Input and handoff", ["linux/fw_cfg.S"], 2, "fw_cfg, DMA, CPU state and Linux ABI")

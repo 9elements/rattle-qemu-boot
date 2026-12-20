@@ -11,30 +11,7 @@ const IMAGE: usize = 0x08000000;
 const INITRD: usize = 0x0c000000;
 const HEADER: usize = 24;
 
-pub fn word(data: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes([data[at], data[at + 1]])
-}
-
-pub fn dword(data: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
-}
-
-pub fn qword(data: &[u8], at: usize) -> u64 {
-    dword(data, at) as u64 | ((dword(data, at + 4) as u64) << 32)
-}
-
-// copy_from_slice's length error would link the Linux panic reporter.
-pub fn write(out: &mut [u8], at: usize, bytes: &[u8]) {
-    let mut i = 0;
-    while i < bytes.len() {
-        out[at + i] = bytes[i];
-        i += 1;
-    }
-}
-
-pub fn put(out: &mut [u8], at: usize, value: u32) {
-    write(out, at, &value.to_le_bytes());
-}
+pub use q35_ranges::{dword, put, qword, word, write};
 
 pub fn region(page: &mut [u8], i: usize, start: u64, length: u64, kind: u32) {
     let pos = 0x2d0 + 20 * i;

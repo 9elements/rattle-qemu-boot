@@ -13,9 +13,8 @@ change. The guest still executes files from writable storage.
 
 ## One checked example
 
-**Tested · Source.** The [ACPI parser](distro/main.rt) uses the same
-[range function](../../rattle/firmware/q35/ranges/src/lib.rt) at three call
-sites. From the repository root, reproduce its separate library proof with
+**Tested · Source.** The [ACPI parser](../../rattle/firmware/q35/ranges/src/lib.rt) uses
+`within` for table and checksum bounds. From the repository root, reproduce its separate library proof with
 
 ```bash
 (cd rattle && bazel build //firmware/q35/ranges:q35_ranges)

@@ -1,0 +1,24 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ◌%◌, ◌-◌, ◌≡◌, ◌≤◌
+from Rattle.q35_ranges.crate.given use link-given, interrupts-given, publish-given
+
+abbrev pub link {𝓁} : link-given {𝓁, _}
+link = record {
+  loop-pos = λ now. now.pos % 128 ≡ 0;
+  loop-pos-measure = λ now. length now.commands - now.pos;
+}
+
+abbrev pub interrupts {𝓁} : interrupts-given {𝓁, _}
+interrupts = record {
+  loop-pos = λ now. now.enabled ≤ now.pos;
+  loop-pos-measure = λ now. length now.table - now.pos;
+}
+
+abbrev pub publish {𝓁} : publish-given {𝓁, _}
+publish = record {
+  loop-off = λ now. 36 ≤ now.off × now.off % 4 ≡ 0;
+  loop-off-measure = λ now. now.len - now.off;
+}
