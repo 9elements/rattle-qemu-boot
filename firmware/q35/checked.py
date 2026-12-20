@@ -12,6 +12,7 @@ TARGET = "//firmware/q35:checked"
 MANIFEST = Path("bazel-bin/firmware/q35/checked.sha256")
 LIBRARIES = ("library/core/core", "firmware/q35/ranges/q35_ranges",
              "firmware/q35/io/q35_io", "firmware/q35/launch/q35_launch",
+             "firmware/q35/sha/q35_sha",
              "firmware/q35/memory/q35_memory")
 
 

@@ -64,7 +64,7 @@ custom `-fw_cfg` argument.
 |---|---|
 | [PCI](platform.S) | Enable ECAM at `0xb0000000`, compare the first 16 host-bridge configuration bytes with CF8/CFC, enumerate bus 0 and assign BARs. Require Q35, ICH9, VirtIO block at 00:01.0 and Ethernet at 00:02.0. No downstream bridges |
 | [Disk](block.S) | Require QEMU's modern [VirtIO PCI layout](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html), negotiate VERSION_1, check capacity, poll one split-ring read at a time with finite waits, check completion length and status, reset the device and disable bus mastering |
-| [Kernel](main.rt) | Bound staging to 64 MiB from 128 MiB. Check the [SHA-256](../../../rattle/firmware/q35/ranges/src/lib.rt) of the exact file bytes against the ROM pin before [bzImage validation and handoff](../linux/main.rt). Linux mounts `/dev/vda` read-write without an initramfs |
+| [Kernel](main.rt) | Bound staging to 64 MiB from 128 MiB. Check the [SHA-256](../SHA256.md) of the exact file bytes against the ROM pin before [bzImage validation and handoff](../linux/main.rt). Linux mounts `/dev/vda` read-write without an initramfs |
 | Memory | Two validated RAM extents, 2 GiB below the PCI hole and the remainder above 4 GiB. Reserve EBDA, ECAM, chipset ranges, ACPI NVS and SMBIOS. [Recheck the serialized E820 map](../../../rattle/firmware/q35/memory/src/lib.rt) before copying the kernel |
 | SMP | Start APs at `0x60000`, program matching MTRRs and park APs until Linux INIT/SIPI. Compare the enabled MADT processor count with fw_cfg |
 | ACPI | Link QEMU's tables, require an HPET at `0xfed00000`, publish RSDP v2, RSDT, XSDT, FADT 6.6, MADT, DSDT, MCFG and SMBIOS 3. SMM, S3 and S4 disabled. Linux may select kvm-clock with HPET present |
@@ -113,8 +113,8 @@ settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 196608 bytes | `c4d3f30400b9952906307e429fb1b3bd5c7f439161f7038424e9419f9a644237` |
-| Diagnostic BIOS, 196608 bytes | `f49c046fa73a2b951511df6e125f27998a55da4ced80859e0ce9f40e8dcd96f8` |
+| Normal BIOS, 196608 bytes | `c355f6cd9a214e9c4483acd8377d286707d5d478afa24c841dc53064abb25180` |
+| Diagnostic BIOS, 196608 bytes | `d54362eb8698c7ca0d498e210ae05b0ffb70a92aa48a00d136f498a50e710d60` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA

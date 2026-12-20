@@ -14,9 +14,11 @@
 | Boot parameters | 26 | 0 | 0 | command length and initrd profile |
 | Zero page | 14 | 0 | 0 | 4096 zero bytes and setup chain clearing |
 | bzImage | 37 | 0 | 0 | entry, payload and init_size bounds, protocol semantics open |
-| SHA-256 | 53 | 0 | 0 | access bounds and termination, algorithm equivalence open |
-| Digest check | 43 | 0 | 0 | exact 32-byte comparison, trusted pin and DMA |
 | Adapter inputs | 45 | 0 | 0 | exact length gates, snapshot and pointer provenance trusted |
+| SHA-256 rounds | 73 | 0 | 0 | word schedule, constants and transitions against the functional model |
+| SHA-256 blocks | 32 | 0 | 0 | feed-forward and all complete blocks in order |
+| SHA-256 padding and output | 56 | 0 | 0 | suffix, bit length, final block count and byte order |
+| Digest check | 19 | 0 | 0 | exact equivalence to the model, trusted FIPS transcription, pin and DMA |
 | Reset, A20 and APs | 29 | 0 | 0 | jump arithmetic, port bits and stack intervals, CPU semantics trusted |
 | Stage permissions | 11 | 0 | 0 | classification by segment starts, correct manifest assumed |
 | Load layout | 45 | 0 | 0 | segment bounds, file lengths and entry, loader copy and zeroing trusted |
@@ -36,9 +38,9 @@
 | Chipset, PCI and SMP | 0 | 0 | 349 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
 | Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
-| Build and evidence | 0 | 0 | 257 | Bazel graph, snapshots, cache and tool integrity |
+| Build and evidence | 0 | 0 | 260 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 1106 | 0 | 1551 | See boundaries below |
+| Total | 1190 | 0 | 1554 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -116,9 +118,9 @@
   source and the 112 MiB destination and covers the entry offset.
   The returned init_size covers the payload. The adapter checks agreement
   with the zero page before handing the extent to the page-count function.
-* SHA-256 loops terminate within slice bounds. The comparator accepts exactly
-  equal 32-byte strings. Round, padding and serialization equivalence still
-  rely on review and differential tests. No claim about collision resistance.
+* [SHA-256](SHA256.md) proves the complete comparison against a functional
+  specification for every input within the kernel size limit. Model fidelity,
+  pin provisioning and continuity through the copy still require trust.
 * Negative controls reduce the initial E820 count, accept a payload ending
   at the entry offset, poison both clear operations or invert the comparison.
 
@@ -142,7 +144,8 @@
 
 | Checked library | Rejected source mutations | Stale source rejections | Missing or stale artifacts |
 |---|---:|---:|---:|
-| ranges | 15 | 15 | 8 |
+| ranges | 14 | 14 | 8 |
+| sha | 5 | 5 | 8 |
 | io | 4 | 4 | 8 |
 | launch | 7 | 7 | 8 |
 | memory | 4 | 4 | 8 |

@@ -1,0 +1,74 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.q35_sha.specs use seeds, expand, rounds, round, blocks, copy, finish, encode
+from Rattle.q35_sha.crate.needs use encode-loop-i-init-goal, encode-loop-i-preserved-goal
+from Rattle.q35_sha.crate.needs use blocks-loop-i-init-goal, blocks-loop-i-preserved-goal,
+    tail-loop-i-init-goal, tail-loop-i-preserved-goal, finish-loop-i-init-goal, finish-loop-i-preserved-goal
+from Rattle.q35_sha.crate.needs use
+    seeds-loop-i-init-goal, seeds-loop-i-preserved-goal,
+    expand-loop-i-init-goal, expand-loop-i-preserved-goal,
+    round-returns-goal, rounds-loop-i-init-goal, rounds-loop-i-preserved-goal
+pub ruleset default_tactic = (with_elements)
+
+pub seeds-loop-i-init {𝓁} : seeds-loop-i-init-goal {𝓁}
+unfolding seeds
+seeds-loop-i-init known = grind with_elements
+
+pub seeds-loop-i-preserved {𝓁} : seeds-loop-i-preserved-goal {𝓁}
+unfolding seeds
+seeds-loop-i-preserved known = grind with_elements
+
+pub expand-loop-i-init {𝓁} : expand-loop-i-init-goal {𝓁}
+unfolding expand
+expand-loop-i-init known = grind with_elements
+
+pub expand-loop-i-preserved {𝓁} : expand-loop-i-preserved-goal {𝓁}
+unfolding expand
+expand-loop-i-preserved known = grind with_elements
+
+pub rounds-loop-i-init {𝓁} : rounds-loop-i-init-goal {𝓁}
+unfolding rounds
+rounds-loop-i-init known = grind with_elements
+
+pub rounds-loop-i-preserved {𝓁} : rounds-loop-i-preserved-goal {𝓁}
+unfolding rounds
+rounds-loop-i-preserved known = grind with_elements
+
+pub round-returns {𝓁} : round-returns-goal {𝓁}
+unfolding round
+round-returns known = grind with_elements
+
+pub blocks-loop-i-init {𝓁} : blocks-loop-i-init-goal {𝓁}
+unfolding blocks
+blocks-loop-i-init known = grind with_elements
+
+pub blocks-loop-i-preserved {𝓁} : blocks-loop-i-preserved-goal {𝓁}
+unfolding blocks
+blocks-loop-i-preserved known = grind with_elements
+
+pub tail-loop-i-init {𝓁} : tail-loop-i-init-goal {𝓁}
+unfolding copy
+tail-loop-i-init known = grind with_elements
+
+pub tail-loop-i-preserved {𝓁} : tail-loop-i-preserved-goal {𝓁}
+unfolding copy
+tail-loop-i-preserved known = grind with_elements
+
+pub finish-loop-i-init {𝓁} : finish-loop-i-init-goal {𝓁}
+unfolding finish
+finish-loop-i-init known = grind with_elements
+
+pub finish-loop-i-preserved {𝓁} : finish-loop-i-preserved-goal {𝓁}
+unfolding finish
+finish-loop-i-preserved known = grind with_elements
+
+pub encode-loop-i-init {𝓁} : encode-loop-i-init-goal {𝓁}
+unfolding encode
+encode-loop-i-init known = grind with_elements
+
+pub encode-loop-i-preserved {𝓁} : encode-loop-i-preserved-goal {𝓁}
+unfolding encode
+encode-loop-i-preserved known = grind with_elements

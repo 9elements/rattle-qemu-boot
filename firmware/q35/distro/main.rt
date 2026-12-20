@@ -3,7 +3,7 @@
 
 use core::slice;
 use q35_ranges::{
-    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, install, kernel_size, matches, memory_map,
+    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, install, kernel_size, memory_map,
     platform_sizes, put, qword, word,
 };
 
@@ -75,7 +75,7 @@ fn main() -> u8 {
         if !kernel_size(size, dword(info, 8) as usize) {
             return b'D';
         }
-        if !matches(slice::from_raw_parts(0x08000000 as *const u8, size), &pin[12..]) {
+        if !q35_sha::matches(slice::from_raw_parts(0x08000000 as *const u8, size), &pin[12..]) {
             return b'K';
         }
     }

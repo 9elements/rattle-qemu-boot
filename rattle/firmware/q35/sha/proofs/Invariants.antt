@@ -1,0 +1,49 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ◌/◌, ◌-◌, ◌≡◌, ◌≤◌
+from Rattle.q35_sha.crate.given use encode-given, blocks-given, tail-given, finish-given, seeds-given, expand-given, rounds-given
+use Rattle.q35_sha.specs as specs
+
+abbrev pub seeds {𝓁} : seeds-given {𝓁, _}
+seeds = record {
+  loop-i = λ now. now.i ≤ 16 × now.w ≡ specs.seeds now.block.now now.i;
+  loop-i-measure = λ now. 16 - now.i;
+}
+
+abbrev pub expand {𝓁} : expand-given {𝓁, _}
+expand = record {
+  loop-i = λ now. now.i ≤ 48 × now.w ≡ specs.expand now.args.words now.i;
+  loop-i-measure = λ now. 48 - now.i;
+}
+
+abbrev pub rounds {𝓁} : rounds-given {𝓁, _}
+rounds = record {
+  loop-i = λ now. now.i ≤ 64 × now.v ≡ specs.rounds now.args.h now.w now.i;
+  loop-i-measure = λ now. 64 - now.i;
+}
+
+abbrev pub blocks {𝓁} : blocks-given {𝓁, _}
+blocks = record {
+  loop-i = λ now. now.i ≤ length now.data.now / 64 × now.h ≡ specs.blocks now.data.now now.i;
+  loop-i-measure = λ now. length now.data / 64 - now.i;
+}
+
+abbrev pub tail {𝓁} : tail-given {𝓁, _}
+tail = record {
+  loop-i = λ now. now.i ≤ length now.data.now - now.pos × now.buf ≡ specs.copy now.data.now now.pos now.i;
+  loop-i-measure = λ now. length now.data - now.pos - now.i;
+}
+
+abbrev pub finish {𝓁} : finish-given {𝓁, _}
+finish = record {
+  loop-i = λ now. now.i ≤ 8 × now.buf ≡ specs.finish now.args.buf now.size now.offset now.i;
+  loop-i-measure = λ now. 8 - now.i;
+}
+
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record {
+  loop-i = λ now. now.i ≤ 8 × now.digest ≡ specs.encode now.h now.i;
+  loop-i-measure = λ now. 8 - now.i;
+}

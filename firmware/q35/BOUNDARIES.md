@@ -29,7 +29,7 @@ profile's EBDA placement. Other kernel layouts need a new test.
 
 ## Unsafe interfaces
 
-Each line is an assumed precondition and the permitted effect. The four
+Each line is an assumed precondition and the permitted effect. The
 [checked libraries](COVERAGE.md) take slices and scalar values only.
 
 | Boundary | Caller obligations and effects |
@@ -39,5 +39,5 @@ Each line is an assumed precondition and the permitted effect. The four
 | Linux transfer | Source remains immutable. Own nonoverlapping destinations at 0x20000 and 16 MiB. Copy the checked command plus NUL and the checked protected payload. Write the Linux page count to the private word at 0x8048 |
 | [Disk and BAR service](distro/main.rt) | Own the 28-byte mailbox at 0x8050. Read the pin at 0x8080. Device has finished the prior request before borrowing 196 aligned words at 0x50000. Return a decision or BAR pair only |
 | Platform | Stable inventory at 0x30000 and table metadata at 0x8028. Own distinct RSDP, anchor, ACPI, FADT, XSDT, SMBIOS and parameter buffers. Read immutable commands at 0x40000. Reject invalid lengths before constructing slices |
-| Kernel authentication | Device reset and bus mastering disabled. Pin and staging bytes stay unchanged until transfer. Trust pin provisioning and the SHA-256 implementation |
+| Kernel authentication | Device reset and bus mastering disabled. Pin and staging bytes stay unchanged until transfer. Trust pin provisioning and [specification fidelity](SHA256.md) |
 | [Assembly](reset.S) | Correct manifest, writable disjoint stack and fresh image per entry. Preserve service registers and restore the caller frame. Poll only cooperative devices. APs use distinct 4 KiB stacks and remain parked. No hostile DMA or asynchronous CPU events |

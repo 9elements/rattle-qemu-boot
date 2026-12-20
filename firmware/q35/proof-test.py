@@ -21,11 +21,16 @@ controls = {"ranges": [
     ("lib.rt", "length <= 0x200", "length < 0x200", "setup-returns-clause-payload-goal"),
     ("lib.rt", "page.fill(0);", "page.fill(1);", "clear_page-returns-goal"),
     ("lib.rt", "chain.fill(0);", "chain.fill(1);", "clear_chain-returns-goal"),
-    ("lib.rt", "computed == expected", "computed != expected", "equal_digest-returns-goal"),
     ("lib.rt", "&& at < start + len", "&& at <= start + len", "checksum_slot-returns-goal"),
     ("lib.rt", "width == 4 || width == 8", "width == 4 || width == 9", "relocation-returns-goal"),
     ("lib.rt", "(rom / 65536 - 1) as u8", "(rom / 65536) as u8", "smbios_size-returns-goal"),
     ("lib.rt", "length <= capacity - start", "length <= capacity", "within-returns-goal"),
+], "sha": [
+    ("lib.rt", "computed == expected", "computed != expected", "equal_digest-returns-goal"),
+    ("lib.rt", "n - pos < 56", "n - pos < 57", "digest-returns-goal"),
+    ("lib.rt", "buf[i] = 128", "buf[i] = 1", "tail-returns-goal"),
+    ("lib.rt", "add(v[7])", "add(v[6])", "compress-returns-goal"),
+    ("lib.rt", "if expected.len() != 32", "if expected.len() != 31", "matches-returns-then-len-gt67108864-clause-exact-goal"),
 ], "io": [
     ("lib.rt", "size as usize + 511", "size as usize + 510", "transfer-returns-clause-rounded-goal"),
     ("lib.rt", "ring[6] = size as u32", "ring[6] = 0", "descriptor-returns-clause-size_field-goal"),

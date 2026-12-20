@@ -60,6 +60,11 @@ match reality. The result holds for the bytes at validation. Keeping
 those bytes stable until Linux reads them still requires trusted code
 and cooperative DMA devices.
 
+**Proved · Kernel comparison.** [The digest theorem](SHA256.md) relates
+the entire bounded kernel slice to a functional SHA-256 specification.
+**Assumed** · The specification matches NIST, the pin comes from a trusted
+source and DMA cannot change the measured bytes before execution.
+
 ## Mechanism and limits
 
 | Status | Guarantee and scope |
@@ -85,7 +90,7 @@ execute its workspace. Firmware W^X does not cover that interval.
 | Assumed | Build | Source lowering, patched compiler executable, bootstrap, linked AnTT and musl, driver, Bazel and caches, assembler, linker, packer and pin provisioning. The executable itself has no verification verdict |
 | Assumed | Runtime | Q35 startup, pointer fixups, stack reserve, type tables, generated code, panic and overflow handlers. Reusing upstream routines does not transfer their Linux startup assumptions |
 | Assumed | Assembly | Reset, GDT, paging, AP startup, PCI, MMIO, fw_cfg, VirtIO MMIO and DMA, device reset, interrupt state and Linux jump |
-| Assumed | Hand-written unsafe code | Physical slices and copies in [platform code](distro/main.rt) and [Linux preparation](linux/main.rt) require valid, nonaliasing, stable mappings. [Library contracts](COVERAGE.md) leave SHA-256 equivalence and full boot protocol interpretation open |
+| Assumed | Hand-written unsafe code | Physical slices and copies in [platform code](distro/main.rt) and [Linux preparation](linux/main.rt) require valid, nonaliasing, stable mappings. [Library contracts](COVERAGE.md) leave physical provenance and full boot protocol interpretation open |
 | Assumed | Platform and OS | Trusted host, KVM, Q35 layout, CPU features, QEMU tables and cooperative DMA devices. ROM integrity, expected digest, kernel, root filesystem and modules remain trusted. No verified update or rollback policy |
 | Assumed | Stage A additions | openSIL C and its glue, PSP/ABL handoff, applicable AGESA or vendor binaries, microcode, board configuration and hardware. A narrow interface limits dependencies. Foreign contracts are assumptions. Privileged C may already have changed memory or registers before returning |
 

@@ -39,7 +39,7 @@ Start the pure range and table lemmas in parallel with the machine model.
 |---|---|---|
 | 1 | Reset displacement, A20 control bits, AP stack spacing | Packed instruction checks and 64 gate descriptors. Instruction semantics, mode transitions, pre-IDT faults and AP scheduling remain trusted |
 | 2 | Segment intervals, sizes and entry. W^X across snapshot leaves. Ordered, disjoint E820 bytes and required Q35 reservations | Active root, snapshot fidelity, copies, relocations, physical ownership and E820 lifetime remain open |
-| 3 | Length gates, relocation fields, checksum repair, SMBIOS and RSDP sums, device plans, digest equality | Device effects, graph semantics, later writes to other tables, digest computation and continuity remain open |
+| 3 | Length gates, relocation fields, checksum repair, SMBIOS and RSDP sums, device plans, [SHA-256 equivalence](SHA256.md) | Device effects, graph semantics, later writes to other tables, pin provenance and continuity remain open |
 | 4 | Final E820 validation, bzImage payload and init_size bounds, clear operations and rounded execution window | Probe tests the entry registers and selected bytes. Actual transfer, parking and DMA shutdown remain trusted |
 | 5 | None for the ROM | [Scope only](VERDICT_PLAN.md). Hashes and static tests supply reproducibility evidence. The CLI rejects firmware verdicts |
 

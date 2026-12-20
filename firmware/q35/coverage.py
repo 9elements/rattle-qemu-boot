@@ -47,11 +47,15 @@ def generate():
         ("pub const CMDLINE:", "Boot parameters", "command length and initrd profile"),
         ("pub fn clear_page(", "Zero page", "4096 zero bytes and setup chain clearing"),
         ("pub fn setup(", "bzImage", "entry, payload and init_size bounds, protocol semantics open"),
-        ("const K:", "SHA-256", "access bounds and termination, algorithm equivalence open"),
-        ("pub fn equal_digest(", "Digest check", "exact 32-byte comparison, trusted pin and DMA"),
         ("pub fn boot_sizes(", "Adapter inputs", "exact length gates, snapshot and pointer provenance trusted"),
     ]
     contracts(library, groups)
+    contracts((inner / "sha/src/lib.rt").read_text(), [
+        ("const K:", "SHA-256 rounds", "word schedule, constants and transitions against the functional model"),
+        ("fn compress(", "SHA-256 blocks", "feed-forward and all complete blocks in order"),
+        ("fn tail(", "SHA-256 padding and output", "suffix, bit length, final block count and byte order"),
+        ("pub fn equal_digest(", "Digest check", "exact equivalence to the model, trusted FIPS transcription, pin and DMA"),
+    ])
     contracts((inner / "launch/src/lib.rt").read_text(), [
         ("pub fn reset(", "Reset, A20 and APs", "jump arithmetic, port bits and stack intervals, CPU semantics trusted"),
         ("pub fn stage_leaf(", "Stage permissions", "classification by segment starts, correct manifest assumed"),
