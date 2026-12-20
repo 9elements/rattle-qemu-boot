@@ -1,0 +1,77 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌, ap
+from native.List use take, length, take_of_length-le, length-take
+from native.Nat use min-le_left, min-le_right, le-min, le_trans
+from std.Bool use Bool, true
+
+-- The observer must retain unexpected effects, including faults and entry into the OS.
+pub data Event : Type 0 where
+  reset : ℕ → Event
+  input8 : ℕ → ℕ → Event
+  output8 : ℕ → ℕ → Event
+  stage : ℕ → Event
+  call : ℕ → Event
+  returned : ℕ → Event
+  other : Event
+
+abbrev pub expected : ℕ → List Event
+expected x = [
+  reset 0xfffffff0, input8 0x92 x, output8 0x92 (4 * (x / 4) + 2),
+  stage 0x203050, call 0x203010, returned 82, output8 0xe9 82, output8 0xf4 16 ]
+
+-- Cumulative observations after k steps, repeating the last prefix on a finite run.
+abbrev pub History : Type 0
+History = ℕ → List Event
+
+abbrev pub Safe : ℕ → History → Type 0
+Safe x h = ((k : ℕ) → (n : ℕ) × h k ≡ take n (expected x))
+    × ((k j : ℕ) → k ≤ j → length (h k) ≤ length (h j))
+
+abbrev pub Progress : ℕ → History → Type 0
+Progress x h = (k : ℕ) × ((j : ℕ) → h (k + j) ≡ expected x)
+
+-- A clock slot either offers the BSP a step or leaves the machine alone.
+abbrev pub Schedule : Type 0
+Schedule = ℕ → Bool
+
+abbrev pub Fair : Schedule → Type 0
+Fair s = (n : ℕ) → (j : ℕ) × s (n + j) ≡ true
+
+abbrev pub Runs : Type 1
+Runs = ℕ → Schedule → History → Type 0
+
+pub record Verdict (run : Runs) : Type 0 where
+  pub inhabited : (x : ℕ) → x < 256 → (s : Schedule) → (h : History) × run x s h
+  pub safe : (x : ℕ) → x < 256 → (s : Schedule) (h : History) → run x s h → Safe x h
+  pub progresses : (x : ℕ) → x < 256 → (s : Schedule) → Fair s
+      → (h : History) → run x s h → Progress x h
+
+-- A witness in the trace language only.
+abbrev pub sample : ℕ → History
+sample x k = take k (expected x)
+
+pub consistent : (x : ℕ) → Safe x (sample x) × Progress x (sample x)
+consistent x = (((λ k. (k, refl)), grows), (8, λ j. enough (8 + j) omega))
+  where
+    grows : (k j : ℕ) → k ≤ j → length (sample x k) ≤ length (sample x j)
+    grows k j h = rw (length-take k (expected x), length-take j (expected x))
+        (le-min (le_trans (min-le_left k 8) h) (min-le_right k 8))
+
+    enough : (n : ℕ) → 8 ≤ n → take n (expected x) ≡ expected x
+    enough n bound = take_of_length-le (expected x) bound
+
+pub no_short_run : (x : ℕ) (h : History) → ((k : ℕ) → length (h k) < 8) → Progress x h → ⊥
+no_short_run x h short done =
+    let size : length (h (done.0 + 0)) ≡ 8 = ap length (done.1 0) in
+    omega (short (done.0 + 0), size)
+
+pub no_reject_all : (run : Runs)
+    → ((x : ℕ) (s : Schedule) (h : History) → run x s h → (k : ℕ) → h k ≡ expected x → ⊥)
+    → Verdict run → ⊥
+no_reject_all run rejects v =
+    let s : Schedule = λ _. true in
+    let w = v.inhabited 0 omega s in
+    let done = v.progresses 0 omega s (λ _. (0, refl)) w.0 w.1 in
+    rejects 0 s w.0 w.1 (done.0 + 0) (done.1 0)

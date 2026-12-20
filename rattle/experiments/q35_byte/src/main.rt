@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+#![total]
+#![targets("x86_64-linux")]
+
+fn main() -> u8
+    ensures { result ≡ 82 }
+{
+    b'R'
+}

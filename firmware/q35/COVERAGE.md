@@ -63,6 +63,15 @@
 | Total | 1551 | 1517 | -34 |
 <!-- counts -->
 
+## Stage 1 feasibility
+
+**Tested.** [The isolated audit](FEASIBILITY.md) leaves the production
+totals unchanged at 1,464 proved, 0 tested only and 1,517 trusted.
+**Proved.** [Trace lemmas](feasibility/src/Lib.antt) rule out an
+always-rejecting relation under the stated specification, with native
+natural numbers trusted. They establish no instruction or device behavior.
+The trace project and Linux byte experiment are outside this inventory.
+
 ## Trust reduction
 
 | Boundary | Needed evidence |
