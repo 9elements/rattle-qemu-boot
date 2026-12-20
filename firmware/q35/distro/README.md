@@ -70,6 +70,43 @@ custom `-fw_cfg` argument.
 | ACPI | Link QEMU's tables, require an HPET at `0xfed00000`, publish RSDP v2, RSDT, XSDT, FADT 6.6, MADT, DSDT, MCFG and SMBIOS 3. SMM, S3 and S4 disabled. Linux may select kvm-clock with HPET present |
 | Network | VirtIO Ethernet, `10.0.2.15/24`, gateway `10.0.2.2`, DNS `10.0.2.3`. QEMU user-mode networking with `restrict=on` for all tests. The test guest pings the gateway and reads a new challenge from QEMU's built-in TFTP server |
 
+## Fail-stop tests
+
+[QEMU fixtures](boundaries.py) first reproduce the normal ROM byte for byte.
+Each fixture uses the same boot ELF and a private sparse disk with the real
+kernel extent. Required outcomes are a single debug byte, exit 65, no serial
+output and no Linux handoff. A timeout, reset or additional byte fails.
+The [result handler](../reset.S) emits AL before testing for L (0x4c).
+Only L branches to `enter_linux`. On `8f7e610f4` the self-loop case
+reached L. With descriptor readback it stops at D. All 16 cases passed
+twice on the four-CPU profile.
+
+| Fault | Count | Byte |
+|---|---:|---|
+| First or last transfer short, status byte missing from used length, excess length | 4 | D |
+| Wrong used head or error status | 2 | D |
+| Self-loop, back-edge, NEXT on tail, changed LBA or changed span | 5 | D |
+| Damaged header with the original pin | 1 | K |
+| Bad magic with a fixture pin | 1 | H |
+| Inflated syssize, undersized init_size or a short setup header with fixture pins | 3 | S |
+
+The first eleven cases use a test-only loader to change the DMA-visible
+response after a real completion fence and before the service reads it.
+The driver owns the descriptors. Loop tests simulate corruption of driver
+memory. They do not model QEMU returning a chain. A reported short transfer
+tests length handling. The existing short-disk case exercises real capacity
+rejection. A device can still lie about DMA or corrupt unrelated memory.
+
+For the last four cases only the pin in the test ROM changes so the parser
+sees authenticated malformed bytes. The harness verifies that difference.
+The original disk and release loader stay unchanged. Logs, injected assembly,
+fixture ROMs and exit bytes are under `check.*/boundaries/`. Replay on the
+existing build with a new output directory from the repository root.
+
+```bash
+python3 firmware/q35/distro/boundaries.py ../rattle-q35-artifacts/disk/run ../rattle-q35-artifacts/disk/faults
+```
+
 ## Firmware Test Suite
 
 Each test first checks the hash implementation against Python hashlib, then
@@ -119,8 +156,8 @@ settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 196608 bytes | `cd73480cb30837269e13b4925b9e065d751d2e67b476750d8309bd47c04299ee` |
-| Diagnostic BIOS, 196608 bytes | `f6bbce98417c2398299707c72ba64c558622aec5f42fa52db4413561258e66e3` |
+| Normal BIOS, 196608 bytes | `89348974e21bc17c94bc6f6c321d7af28cd004789f9cdc891acb63010e9b2171` |
+| Diagnostic BIOS, 196608 bytes | `2ae219e80f2141c898a7a9532180f4bc720fcb95a01cfcdf3fed6c90b5ac2fc2` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA

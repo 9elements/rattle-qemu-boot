@@ -5,6 +5,7 @@ use q35_memory::{four, eight};
 use q35_ranges::{boot_sizes, install, kernel_size, platform_sizes, put, setup};
 ghost { from Rattle.core.specs.Numbers.Bits use of_little_endian };
 ghost { from native.List use get_or };
+ghost { from Rattle.q35_io.specs use chain };
 ghost { from Rattle.q35_memory.specs use four as dword, eight as qword, graph, reserved };
 
 #[total]
@@ -120,6 +121,16 @@ pub fn resource(mail: &mut [u8]) -> u8
 pub fn disk(mail: &[u8], pin: &[u8], ring: &mut [u32]) -> u8
     requires { length mail.now ≡ 28 × length pin.now ≡ 44 × length ring.old ≡ 196 }
     ensures submit { result ≡ 1 → dword mail.now 12 < 512 × 4096 ≤ dword pin.now 8 × dword pin.now 8 ≤ 67108864 }
+    ensures submitted {
+        result ≡ 1 → (n : ℕ) × 0 < n × n ≤ 131072 × dword mail.now 12 * 131072 + n ≤ 67108864
+            × chain ring.new (dword mail.now 12 * 131072) n (qword pin.now 0 + (dword mail.now 12 * 131072) / 512)
+    }
+    ensures completion {
+        result ≢ 0 → 0 < dword mail.now 12 → (last n : ℕ) × last + 131072 ≡ dword mail.now 12 * 131072
+            × dword mail.now 16 ≡ 0 × get_or mail.now 24 0 ≡ 0 × dword mail.now 20 ≡ n + 1
+            × 0 < n × n ≤ 131072 × last + n ≤ 67108864
+            × chain ring.old last n (qword pin.now 0 + last / 512)
+    }
     ensures finish { result ≡ 2 → dword pin.now 8 ≤ dword mail.now 12 * 131072 × dword mail.now 16 ≡ 0 × get_or mail.now 24 0 ≡ 0 }
 {
     q35_io::request(

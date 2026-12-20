@@ -43,7 +43,7 @@ if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"
 fi
 grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
 if [[ ${2:-} == distro ]]; then
-    for symbol in q35_ranges::{within,link,memory_map,setup} q35_policy::{pinned,lengths,platform,resource,disk} q35_memory::graph q35_sha::{matches,digest,rounds} q35_io::{bar,request,pci}; do
+    for symbol in q35_ranges::{within,link,memory_map,setup} q35_policy::{pinned,lengths,platform,resource,disk} q35_memory::graph q35_sha::{matches,digest,rounds} q35_io::{bar,request,intact,pci}; do
         grep -E "call[[:space:]]+.*<$symbol>" "$out/boot.dis"
     done
 fi

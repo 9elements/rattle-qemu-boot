@@ -69,6 +69,15 @@ match reality. The result holds for the bytes at validation. Keeping
 those bytes stable until Linux reads them still requires trusted code
 and cooperative DMA devices.
 
+**Proved · Disk completions.** The [mailbox contract](../../rattle/firmware/q35/policy/src/lib.rt)
+requires a successful noninitial request to have the expected three
+descriptors, LBA, destination, length, head ID and success status.
+
+**Tested · Faults.** [QEMU fixtures](distro/README.md#fail-stop-tests)
+exercise short transfers, changed links and misleading kernel headers.
+**Assumed** · DMA cannot alter memory outside the buffers or race their
+use. Checking a completion cannot undo an earlier device write.
+
 **Proved · Kernel comparison.** [The digest theorem](SHA256.md) relates
 the entire bounded kernel slice to a functional SHA-256 specification.
 **Assumed** · The specification matches NIST, the pin comes from a trusted

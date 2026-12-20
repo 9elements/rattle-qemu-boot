@@ -33,9 +33,12 @@ controls = {"ranges": [
     ("lib.rt", "if expected.len() != 32", "if expected.len() != 31", "matches-returns-then-len-gt67108864-clause-exact-goal"),
 ], "io": [
     ("lib.rt", "size as usize + 511", "size as usize + 510", "transfer-returns-clause-rounded-goal"),
-    ("lib.rt", "ring[6] = size as u32", "ring[6] = 0", "descriptor-returns-clause-size_field-goal"),
+    ("lib.rt", "ring[6] = size as u32", "ring[6] = 0", "descriptor-returns-clause-chain-goal"),
     ("lib.rt", "used as usize == requested + 1", "used as usize == requested", "completed-returns-goal"),
     ("lib.rt", "(base + size) as u32", "(base + size - 1) as u32", "allocate-returns-clause-range-goal"),
+    ("lib.rt", "ring[3] = 0x10001", "ring[3] = 1", "descriptor-returns-clause-chain-goal"),
+    ("lib.rt", "ring[7] == 0x20003", "ring[7] == 3", "intact-returns-goal"),
+    ("lib.rt", "|| !intact(ring", "|| intact(ring", "request-returns-then-offset-total-clause-prior-goal"),
 ], "policy": [
     ("lib.rt", "map, kernel, initrd, eight(info, 16)", "map, kernel, initrd, eight(info, 8)", "sizes-returns-clause-fields-goal"),
     ("lib.rt", "length, pages)", "length, 0)", "parameters-returns-clause-window-goal"),
@@ -44,7 +47,8 @@ controls = {"ranges": [
     ("lib.rt", "info[24], info[25]", "info[25], info[24]", "lengths-returns-clause-fields-goal"),
     ("lib.rt", "&& q35_memory::graph", "&& !q35_memory::graph", "platform-returns-clause-topology-goal"),
     ("lib.rt", "four(mail, 16) == end", "four(mail, 16) != end", "resource-returns-goal"),
-    ("lib.rt", "four(mail, 20), mail[24]", "four(mail, 20), mail[25]", "disk-returns-clause-finish-goal"),
+    ("lib.rt", "four(mail, 20), mail[24]", "four(mail, 20), mail[25]", "disk-returns-clause-completion-goal"),
+    ("lib.rt", "four(mail, 20), mail[24]", "four(mail, 4), mail[24]", "disk-returns-clause-completion-goal"),
 ], "memory": [
     ("lib.rt", "xs[i + 6], xs[i + 7]", "xs[i + 7], xs[i + 6]", "eight-returns-goal"),
     ("lib.rt", "end == 0x7fe00000", "end == 0x80000000", "allowed-returns-goal"),
@@ -101,14 +105,15 @@ def test(out, name, mutations):
             artifact.write_bytes(b"stale")
             build(target, out / f"stale-{ext}.log", True, "not up-to-date")
             build(target, out / f"rebuild-{ext}.log")
-        for module, before, after, goal in controls[name]:
+        for index, (module, before, after, goal) in enumerate(controls[name], 1):
+            case = f"{index:02}-{goal}"
             source = path / "src" / module
             original = source.read_text()
             if original.count(before) != 1:
                 sys.exit(f"missing or ambiguous mutation for {goal}")
             source.write_text(original.replace(before, after))
-            build(target, out / f"stale-{goal}.log", True, "not up-to-date")
-            build(target, out / f"{goal}.log", rejection=goal)
+            build(target, out / f"stale-{case}.log", True, "not up-to-date")
+            build(target, out / f"{case}.log", rejection=goal)
             source.write_text(original)
 
 

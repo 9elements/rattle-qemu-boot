@@ -1,0 +1,19 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌/◌
+from std.List use List
+from std.Option use some as Some
+from std.Path use ◌≡◌
+from native.List use get_elem?
+
+-- Each descriptor occupies four words. The upper half of word 3 holds the next index.
+abbrev pub chain : List ℕ → (offset size sector : ℕ) → Type 0
+chain ring offset size sector =
+    get_elem? ring 0 ≡ Some 0x50300 × get_elem? ring 1 ≡ Some 0
+    × get_elem? ring 2 ≡ Some 16 × get_elem? ring 3 ≡ Some 0x10001
+    × get_elem? ring 4 ≡ Some (134217728 + offset) × get_elem? ring 5 ≡ Some 0
+    × get_elem? ring 6 ≡ Some size × get_elem? ring 7 ≡ Some 0x20003
+    × get_elem? ring 8 ≡ Some 0x50310 × get_elem? ring 9 ≡ Some 0
+    × get_elem? ring 10 ≡ Some 1 × get_elem? ring 11 ≡ Some 2
+    × get_elem? ring 192 ≡ Some 0 × get_elem? ring 193 ≡ Some 0
+    × get_elem? ring 194 ≡ Some (sector % 4294967296)
+    × get_elem? ring 195 ≡ Some (sector / 4294967296)

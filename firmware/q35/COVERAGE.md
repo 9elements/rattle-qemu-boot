@@ -25,7 +25,7 @@
 | Linux execution window | 10 | 0 | 0 | page count and ceiling, protocol and actual mappings trusted |
 | Stage W^X | 42 | 0 | 0 | 512 snapshot leaves, active CR3 and CPU enforcement trusted |
 | Other mappings | 48 | 0 | 0 | upper levels and W^X for RAM and ROM leaves, snapshot and page walk trusted |
-| VirtIO plan | 81 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
+| VirtIO plan | 106 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
 | PCI resources | 59 | 0 | 0 | allocation bounds and ordering, trusted BAR probes and writes |
 | E820 byte decoding | 17 | 0 | 0 | indices and little-endian values, core integer contracts |
 | E820 entry policy | 36 | 0 | 0 | exact usable extents, valid types, no overflow, Q35 profile |
@@ -34,9 +34,9 @@
 | ACPI headers and CPUs | 36 | 0 | 0 | sums, signatures, lengths, all processor IDs and exact startup mask |
 | ACPI pointers and devices | 43 | 0 | 0 | five root slots, FACS, DSDT, HPET, MCFG and WAET, trusted readback |
 | ACPI graph | 28 | 0 | 0 | reachable intervals disjoint, fixed QEMU layout and physical addresses |
-| Boot policy | 40 | 0 | 0 | serialized lengths, payload, final map and execution window |
+| Boot policy | 41 | 0 | 0 | serialized lengths, payload, final map and execution window |
 | Platform policy | 46 | 0 | 0 | pin length, table limits and graph on success, trusted observations |
-| Service policy | 33 | 0 | 0 | mailbox outputs and disk dispatch, actual transfers trusted |
+| Service policy | 43 | 0 | 0 | mailbox outputs and disk dispatch, actual transfers trusted |
 | Linux parameters and copies | 0 | 0 | 46 | physical slices, nonaliasing, dispatch |
 | Platform and tables | 0 | 0 | 44 | physical slices, DMA snapshots, PCI |
 | Reset and paging | 0 | 0 | 249 | reset state, ROM, scratch RAM, CPU features |
@@ -48,7 +48,7 @@
 | Build and evidence | 0 | 0 | 269 | Bazel graph, snapshots, cache and tool integrity |
 | Runtime delta | 0 | 0 | 30 | starter, fixups, stack |
 | Other compiler delta | 0 | 0 | 45 | CLI, backend and link selection |
-| Total | 1428 | 0 | 1517 | See boundaries below |
+| Total | 1464 | 0 | 1517 | See boundaries below |
 
 ## Trusted lines by kind
 
@@ -180,12 +180,20 @@ deleting a single instruction.
   at the entry offset, poison both clear operations or invert the comparison.
 
 * [Device contracts](../../rattle/firmware/q35/io/src/lib.rt) cover sector
-  rounding, capacity, chunk bounds, descriptor destination, size and both
-  LBA words, and exact completion acceptance. PCI proves window bounds,
+  rounding, capacity and chunk bounds. The [chain](../../rattle/firmware/q35/io/specs/Lib.antt)
+  predicate fixes all three descriptors and the read header, including the
+  full sector, destination and ordered links 0 → 1 → 2 → end. Submission
+  establishes that shape. A successful noninitial decision requires the
+  prior shape at the previous offset, head 0, success status and exactly
+  the payload length plus one byte. The mailbox contract transfers those
+  properties to the serialized fields. PCI proves window bounds,
   monotonic allocation and alignment given a valid size. Correct device
   identity, BAR probes, command flags, DMA isolation, ordering and the
   sequence of submissions remain trusted. Negative controls omit a rounding
-  byte, zero the descriptor size, omit the status byte or shorten a BAR.
+  byte, zero the descriptor size, omit the status byte, shorten a BAR,
+  introduce cycles, bypass chain validation or read the wrong used length.
+  [Sixteen QEMU cases](distro/README.md#fail-stop-tests) check rejection
+  before handoff. Driver memory integrity during the transfer is assumed.
 * The assembly adapter snapshots a single completion between requests. It
   calls a freshly loaded Rattle stage per BAR, request and final boot. Each
   invocation starts with unrelocated data. The stage takes 1 MiB less 4 KiB
@@ -201,12 +209,18 @@ deleting a single instruction.
 |---|---:|---:|---:|
 | ranges | 14 | 14 | 8 |
 | sha | 5 | 5 | 8 |
-| io | 4 | 4 | 8 |
+| io | 7 | 7 | 8 |
 | launch | 7 | 7 | 8 |
 | memory | 10 | 10 | 8 |
-| policy | 8 | 8 | 8 |
+| policy | 9 | 9 | 8 |
 
-Each source mutation first failed the freshness check, then failed its
+These are safety contracts. One additional experiment read the used length
+from the head ID. That version rejects every completion because ID must be
+zero and length positive. The checker accepted it. Successful boots test
+progress separately. The counted length mutation reads a different mailbox
+word that can permit acceptance with an incorrect used length.
+
+Each counted source mutation first failed the freshness check, then failed its
 named proof obligation on rebuild. Artifact cases delete or replace the
 theorem, typed theorem, interface and object in a temporary Bazel package.
 These are per-library runs. The [Linux probe](linux/README.md) and

@@ -37,6 +37,7 @@ export NETWORK=isolated
 run=$(mktemp -d "$out/check.XXXXXXXX")
 echo "Test artifacts in $run"
 python3 "$src/check-hash.py" "$run"
+python3 -u "$src/boundaries.py" "$out" "$run/boundaries" | tee "$run/boundaries.log"
 decoder=$("$src/decoder.sh" "$out")
 cp "$decoder" "$run/libfwtsiasl.so.1"
 sha256sum "$run/libfwtsiasl.so.1"

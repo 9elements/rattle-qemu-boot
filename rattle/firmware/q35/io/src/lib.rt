@@ -41,6 +41,7 @@ fn chunk(total: usize, offset: usize) -> usize
 #[total]
 fn descriptor(ring: &mut [u32], offset: usize, size: usize, sector: u64)
     requires { length ring.old ≡ 196 × offset + size ≤ 67108864 × 0 < size × size ≤ 131072 }
+    ensures chain { specs.chain ring.new offset size sector }
     ensures size_field { get_elem? ring.new 6 ≡ Some size }
     ensures destination { get_elem? ring.new 4 ≡ Some (134217728 + offset) }
     ensures lba { get_elem? ring.new 194 ≡ Some (sector % 4294967296) × get_elem? ring.new 195 ≡ Some (sector / 4294967296) }
@@ -64,12 +65,34 @@ fn descriptor(ring: &mut [u32], offset: usize, size: usize, sector: u64)
     ring[6] = size as u32;
 }
 
+#[total]
+fn intact(ring: &[u32], offset: usize, size: usize, sector: u64) -> bool
+    requires { length ring.now ≡ 196 × offset ≤ 67108864 }
+    ensures { result ≡ true → specs.chain ring.now offset size sector }
+{
+    ring[0] == 0x50300 && ring[1] == 0 && ring[2] == 16 && ring[3] == 0x10001
+        && ring[4] as usize == 0x08000000 + offset && ring[5] == 0
+        && ring[6] as usize == size && ring[7] == 0x20003
+        && ring[8] == 0x50310 && ring[9] == 0 && ring[10] == 1 && ring[11] == 2
+        && ring[192] == 0 && ring[193] == 0
+        && ring[194] as u64 == sector % 0x100000000 && ring[195] as u64 == sector / 0x100000000
+}
+
 // Return 1 to submit, 2 after the last completion, or 0 to stop.
 #[total]
 pub fn request(ring: &mut [u32], size: u32, sector: u64, capacity: u64,
                index: usize, id: u32, used: u32, status: u8) -> u8
     requires { length ring.old ≡ 196 }
     ensures submit { result ≡ 1 → index < 512 × index * 131072 < 67108864 × 4096 ≤ size × size ≤ 67108864 }
+    ensures ready {
+        result ≡ 1 → (n : ℕ) × 0 < n × n ≤ 131072 × index * 131072 + n ≤ 67108864
+            × specs.chain ring.new (index * 131072) n (sector + (index * 131072) / 512)
+    }
+    ensures prior {
+        result ≢ 0 → 0 < index → (last n : ℕ) × last + 131072 ≡ index * 131072
+            × id ≡ 0 × status ≡ 0 × used ≡ n + 1 × 0 < n × n ≤ 131072 × last + n ≤ 67108864
+            × specs.chain ring.old last n (sector + last / 512)
+    }
     ensures finish { result ≡ 2 → size ≤ index * 131072 × 0 < index × index ≤ 512 × id ≡ 0 × status ≡ 0 }
 {
     let total = transfer(size);
@@ -79,7 +102,10 @@ pub fn request(ring: &mut [u32], size: u32, sector: u64, capacity: u64,
     let offset = index * 131072;
     if index != 0 {
         let last = offset - 131072;
-        if last >= total || !completed(id, used, status, chunk(total, last)) {
+        if last >= total { return 0; }
+        let count = chunk(total, last);
+        if !completed(id, used, status, count)
+            || !intact(ring, last, count, sector + (last / 512) as u64) {
             return 0;
         }
     }
