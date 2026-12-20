@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+load(":checked.bzl", "checked")
+
+checked(
+    name = "checked",
+    libraries = [
+        "//library/core",
+        "//firmware/q35/ranges:q35_ranges",
+    ],
+    sources = ["//firmware/q35/ranges:q35_ranges_files"],
+)

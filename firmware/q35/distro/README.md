@@ -22,7 +22,7 @@ Only the exact MCFG denial below permits continuing to the diagnostic boot.
 ## Build and storage
 
 * Use x86-64 Fedora 44 with AVX2, KVM, QEMU 10.2.2, GCC, GNU binutils,
-  Python 3, util-linux and e2fsprogs. Default guest size is 32 GiB with four
+  Python 3.11+, Bazelisk as `bazel`, util-linux and e2fsprogs. Default guest size is 32 GiB with four
   vCPUs. Allow sufficient free host memory for the guest workload.
 * First creation needs DNF5, Fedora 44 release and updates repositories and
   `sudo -n` for the temporary install root. The command creates a 16 GiB sparse
@@ -97,15 +97,15 @@ The stock report preserves the distribution decoder warning.
 ## Results on 20 December 2026
 
 Fedora Server 44, kernel `7.3.9-200.fc44.x86_64`, systemd 259.10, FWTS 26.07.00,
-QEMU 10.2.2 KVM on AMD, 32 GiB with 4 vCPUs. The same normal ROM also reached
+QEMU 10.2.2 KVM on AMD, 32 GiB with 4 vCPUs. The pre-gate ROM also reached
 systemd with 8 online vCPUs. Both used the isolated NIC. The disk was provisioned
 from a copy of the previous Fedora installation with the new service and DNS
 settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 196608 bytes | `0f3f618abfbe8c5813a94235467c1857f8ee5945ef843badd9b965a5d6ef560f` |
-| Diagnostic BIOS, 196608 bytes | `4f054cfce55ea680ba354f70e256bc493678a0103e96c4f4ca542f3bdb6829fa` |
+| Normal BIOS, 131072 bytes | `0b4dd1edd12b213b0877e7c656e6d87971bca486b172c7422fbb58b867be76b6` |
+| Diagnostic BIOS, 131072 bytes | `03309871b7901d008e30b3457767d971ae241d27d2dbecb49bac94c433f078c9` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA

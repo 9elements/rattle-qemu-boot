@@ -38,7 +38,9 @@ pub fn within(start: usize, length: usize, capacity: usize) -> bool
 **Tested · Negative control.** Replacing the second check with
 `length <= capacity` in a scratch copy left the return proof unsatisfied.
 Offset 15 and length 2 overrun a 16-byte buffer. The firmware
-build compiles the helper again without consuming the library theorem.
+build [checks the proof manifest](COVERAGE.md#replay) and links the library's
+prebuilt object. The theorem and object come from separate Bazel actions.
+Their correspondence still relies on the compiler and build system.
 
 ## Mechanism and limits
 

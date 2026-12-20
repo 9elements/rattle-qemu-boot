@@ -18,6 +18,7 @@ out=$(realpath "$out")
     gcc --version | head -1
     ld --version | head -1
     python3 --version
+    (cd "$src/../../../rattle" && bazel build --show_result=0 //firmware/q35:checked)
     "$src/build.sh" "$out"
     gcc -c "$src/payload.S" -o "$out/payload.o"
     objcopy -O binary -j .text "$out/payload.o" "$out/payload"

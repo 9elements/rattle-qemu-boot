@@ -6,25 +6,25 @@ mkdir -p "$1"
 out=$(realpath "$1")
 src=$(cd "$(dirname "$0")" && pwd)
 cd "$src/../../../rattle"
-inputs=("boot=$src/main.rt,core")
+compiler=$(realpath "${RATTLE:-build/rattle}")
+stage=$(mktemp -d "$out/inputs.XXXXXXXX")
+python3 "$src/../checked.py" "$stage" "$compiler"
+inputs=("q35_ranges=$stage/q35_ranges.rti" "boot=$src/main.rt,core,q35_ranges")
 flags=()
 if [[ ${2:-} == distro ]]; then
     dist=$src/../distro
-    ranges=firmware/q35/ranges/src/lib.rt
-    inputs=("q35_ranges=$ranges,core" "linux=$src/main.rt,core" "boot=$dist/main.rt,core,linux,q35_ranges")
-    sha256sum "$ranges"
+    inputs=("q35_ranges=$stage/q35_ranges.rti" "linux=$src/main.rt,core" "boot=$dist/main.rt,core,linux,q35_ranges")
     flags=(-DDISTRO "-Wa,-I$out")
     [[ $(stat -c %s "$out/kernel.pin") == 44 ]] || { echo "Invalid kernel.pin" >&2; exit 1; }
     sha256sum "$dist"/{main.rt,sha256.rt,platform.S,block.S} "$out/kernel.pin"
 fi
-compiler=$(realpath "${RATTLE:-build/rattle}")
 sha256sum "$compiler" "$src"/{main.rt,fw_cfg.S} "$src"/../{reset.S,rom.ld,pack.py}
 (
     set -x
     "$compiler" build --unproved --baseline --firmware-q35 \
         --stack-size 1048576 --table-space 1048576 --crate-name boot \
         --output "$out/boot.elf" --library-crates core \
-        core=library/core/src/lib.rt "${inputs[@]}"
+        "core=$stage/core.rti" "${inputs[@]}"
 )
 objdump -d -Mintel "$out/boot.elf" > "$out/boot.dis"
 readelf -hlWr "$out/boot.elf" > "$out/boot.readelf"
@@ -33,6 +33,9 @@ if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"
     exit 1
 fi
 grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
+if [[ ${2:-} == distro ]]; then
+    grep -E 'call[[:space:]]+.*<q35_ranges::within>' "$out/boot.dis"
+fi
 cd "$src/.."
 if [[ ${3:-} == diagnose ]]; then
     gcc -c -DLINUX_BOOT -DDIAGNOSTIC "${flags[@]}" reset.S -o "$out/diagnostic.o"

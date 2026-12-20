@@ -7,7 +7,10 @@ processor state and platform tables. Progress on valid inputs is a separate
 obligation. This property alone does not authenticate userspace.
 
 **Proved · Current starting point.** The [range predicate](SECURITY.md#one-checked-example)
-has a separate Rattle library theorem for x86-64 MIR.
+has a Rattle library theorem for x86-64 MIR.
+
+**Tested · Link.** The [build gate](COVERAGE.md) requires current proof
+artifacts before linking prebuilt library objects.
 
 **Tested · Gap.** The [firmware link](../../rattle/compiler/backend/codegen/src/program.rt)
 selects `Starter::FirmwareQ35` via `link_calling` and `unproved_runtime`.

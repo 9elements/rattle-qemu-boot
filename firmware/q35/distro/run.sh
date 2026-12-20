@@ -26,6 +26,7 @@ fi
     gcc --version | head -1
     ld --version | head -1
     python3 --version
+    (cd "$src/../../../rattle" && bazel build --show_result=0 //firmware/q35:checked)
     "$src/../linux/build.sh" "$out" distro "$mode"
 } 2>&1 | tee "$out/build.log"
 if [[ $mode == shell ]]; then
