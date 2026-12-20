@@ -45,26 +45,26 @@ Both bootstrap commands replace the stage directories. Save a known-good compile
 
 | Command from the repository root | Coverage |
 |---|---|
-| `./firmware/q35/test.sh` | Exact bytes and statuses, identical loader, one-byte change in generated code, wrong expectation, oversized PT_LOAD, kernel overlap, panic, overflow and ten rejected option sets |
+| `./firmware/q35/test.sh` | Exact bytes and statuses, identical loader, one-byte change in generated code, wrong expectation, oversized PT_LOAD, kernel overlap, panic, overflow, 35 fault cases and ten rejected option sets |
 | `./firmware/q35/linux/run.sh` | Handoff probe, malformed inputs and serial Linux shell |
 | `./firmware/q35/loader.sh ../rattle-q35-artifacts/control-only` | Assembly control without Rattle |
 | `./firmware/q35/linux.sh ../rattle-q35-artifacts/linux` | Exact `hello\n` from Bazel cat and uncached stack test |
 | `(cd rattle && bazel test --nocache_test_results //compiler/backend/runtime:runtime_test //compiler/backend/codegen:codegen_test //compiler/cli:cli_test)` | Compiler crate checks |
 
-## Results on 19 December 2026
+## Results on 20 December 2026
 
-Upstream `3237c1496bb7566637d2bacf51c67d8c984d4e56`, branch `qemu-first-boot`.
+Upstream `3237c1496bb7566637d2bacf51c67d8c984d4e56`, branch `qemu-disk`.
 Fedora 44, QEMU 10.2.2, GCC 16.2.1, binutils 2.46.1, Python 3.14.10, Bash 5.3.9,
 Make 4.4.1, Bazelisk 1.27.0, Bazel 9.3.1, Rust nightly 2026-08-15
 (`rustc 1.99.0-nightly d453bdd8f`, `cargo 1.99.0-nightly eb98b54bc`).
 
 | ROM (65,536 bytes each) | Debugcon hex | Exit | SHA-256 |
 |---|---|---:|---|
-| control | `41` | 33 | `5a18347110c2385cb76cf9bf76ed77689d78bf0c48df6504eea4658ade1ff229` |
-| rattle-R | `52` | 33 | `e0bda3c2f0541706f5a4f186ad771ba5d0d71f3d644b8744fea84e79503cc6ef` |
-| rattle-T | `54` | 33 | `2412078ea50bbc7089e2830323ed1cf9db74426ebdb6a51f70642e4db9e209f7` |
-| overflow | empty | 35 | `da0347c3cd3c3ac5bed0bdc488900a53ddc509c0ae9939b97312fb7897005795` |
-| panic | empty | 37 | `e9c720ac5f1b8c71eed62d3241bdbe9cfa79c4ecf24275d1f5bf7dc625f9a99e` |
+| control | `41` | 33 | `0ca23947f0cbf1eef97d885c2a1cd57e56cbf7f8eb798a2d10e272165e8768a6` |
+| rattle-R | `52` | 33 | `f8ad06d5ebce5b7de64518dc7e04768f9ce25de80237a064baae8bc3d1f5c4d5` |
+| rattle-T | `54` | 33 | `06ad3fcbd4d2831d6683b5ee80374e9af492cd405c85185fe810cef70197420c` |
+| overflow | empty | 35 | `189fa7de526c7e775ff151f8a696475caee202e67b7ba1717e9ff43bc4a200a1` |
+| panic | empty | 37 | `222bb6f5690e653d042938a781c8e79c8fdb78acf26ac280f02fe8bdb7fe3b7f` |
 
 | Compiler | SHA-256 | Linux cat | Stack |
 |---|---|---|---|
@@ -75,10 +75,10 @@ Make 4.4.1, Bazelisk 1.27.0, Bazel 9.3.1, Rust nightly 2026-08-15
 
 * One Q35 CPU, `-cpu max`, 256 MiB. The [QEMU BIOS loader](https://github.com/qemu/qemu/blob/v10.2.2/hw/i386/x86-common.c#L949-L1007)
   maps the ROM at the top of 32-bit physical memory. The reset vector at `0xfffffff0`
-  jumps to `0xfffff040`. Interrupts stay masked. The stub tests A20, enters protected
-  mode, identity maps 4 GiB with six pages at `0x1000..0x7000`, then enables long mode.
+  jumps to `0xffffe040`. Interrupts stay masked. The stub tests A20, enters protected
+  mode, identity maps 4 GiB and enables long mode with NX and supervisor write protection.
   XCR0 enables x87, SSE and AVX. QEMU exposes AVX2 and BMI1 for the linked helpers.
-* The final 4 KiB contains a 64-byte manifest area and the loader. The little-endian
+* The final 8 KiB contains a 64-byte manifest area and the loader. The little-endian
   manifest holds the 32-bit entry address and three records of four 32-bit words each
   (ROM source, RAM destination, file size, memory size). The loader copies each segment
   and clears its remaining bytes. The trusted static PIE uses a 2 MiB load bias.
@@ -91,13 +91,12 @@ Make 4.4.1, Bazelisk 1.27.0, Bazel 9.3.1, Rust nightly 2026-08-15
   The loader consumes only AL. All other registers may be clobbered.
 * The traces show `0x2030c9` calling `0x203010`. At `0x20302a` the generated
   instruction loads `0x52` or `0x54`. Two returns lead to `out 0xe9, al` at
-  `0xfffff1d2`. Only the immediate and the eight-byte ELF build ID differ in the ROMs.
+  `0xffffe2b1`. Only the immediate and the eight-byte ELF build ID differ in the ROMs.
   [QEMU debug-exit](https://github.com/qemu/qemu/blob/v10.2.2/hw/misc/debugexit.c#L30-L35)
   converts the write of 16 at port `0xf4` to status 33.
 
 ## Scope
 
 Experimental `build --unproved --baseline --firmware-q35` only. The loader trusts the
-host packer and compiler. Its mappings lack memory protection, and the IDT handles only
-breakpoints and invalid instructions. An unrelated invalid instruction would also exit 37.
+host packer and compiler. See [firmware permissions, faults and handoff exceptions](BOUNDARIES.md).
 The first-boot images use no OS, heap, threads or device discovery. The Linux theorem does not cover this boot.

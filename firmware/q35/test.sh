@@ -54,7 +54,7 @@ for letter in R T; do
 done
 
 # Only the immediate in main changes in .text. The ELF build ID also changes outside it.
-cmp <(tail -c 4096 "$out/rattle-R.rom") <(tail -c 4096 "$out/rattle-T.rom")
+cmp <(tail -c 8192 "$out/rattle-R.rom") <(tail -c 8192 "$out/rattle-T.rom")
 python3 - "$out/rattle-R.text" "$out/rattle-T.text" <<'PYTHON'
 import sys
 from pathlib import Path
@@ -118,4 +118,5 @@ reject dev build --unproved
 reject o3 build --unproved -O3
 reject stack build --unproved --baseline --stack-size 1048577
 reject reserve build --unproved --baseline --stack-size 4112
+"$src/faults.sh" "$out" > "$out/faults.log" 2>&1 || { tail -12 "$out/faults.log"; exit 1; }
 echo "Q35 tests passed. Artifacts in $out"

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Pack a trusted Rattle static PIE below the final Q35 reset page."""
+"""Pack a trusted Rattle static PIE below the final Q35 reset area."""
 
 import argparse
 from pathlib import Path
 from struct import Struct, pack
 
 PAGE = 4096
+STUB = 2 * PAGE
 BLOCK = 65536
 TOP = 1 << 32
 BASE = 2 << 20
@@ -46,16 +47,18 @@ def segments(elf, limit=RAM_END):
     if [s[0] for s in loads] != [4, 5, 6]:
         raise ValueError("expected R, RX, RW load segments in address order")
     _, code, length, _, _ = loads[1]
+    if loads[0][1] != BASE or loads[2][1] > BASE + (2 << 20):
+        raise ValueError("read-only segments must fit the split stage mapping")
     if not code <= BASE + entry < code + length:
         raise ValueError("entry outside file-backed executable segment")
     return BASE + entry, loads
 
 
 def image(stub, elf=None, limit=RAM_END):
-    if len(stub) != PAGE or stub[:64] != bytes(64) or stub[-16] != 0xe9:
+    if len(stub) != STUB or stub[:64] != bytes(64) or stub[-16] != 0xe9:
         raise ValueError("expected a reset page with an empty manifest and near jump")
     entry, loads = (0, []) if elf is None else segments(elf, limit)
-    size = PAGE + sum(s[2] for s in loads)
+    size = STUB + sum(s[2] for s in loads)
     size = (size + BLOCK - 1) // BLOCK * BLOCK
     if size > 16 << 20:
         raise ValueError("exceeds prototype's 16 MiB ROM budget")
@@ -67,7 +70,7 @@ def image(stub, elf=None, limit=RAM_END):
         payload += elf[offset:offset + filesz]
         print(f"load {source:#010x} -> {dest:#010x} file={filesz} memory={memsz}")
     print(f"entry={entry:#010x} ROM={size}")
-    return payload.ljust(size - PAGE, b"\xff") + manifest + stub[len(manifest):]
+    return payload.ljust(size - STUB, b"\xff") + manifest + stub[len(manifest):]
 
 
 if __name__ == "__main__":

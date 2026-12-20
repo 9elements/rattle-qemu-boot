@@ -139,6 +139,37 @@ initrd_name_end:
 #endif
 
 enter_linux:
+    # Linux uses the page below the EBDA for its paging-mode trampoline.
+    mov $7, %eax
+    xor %ecx, %ecx
+    cpuid
+    test $0x10000, %ecx
+    jz 2f
+    mov $0x13000, %edi
+    movabs $0x8000000000000003, %rax
+    mov $512, %ecx
+3:
+    stosq
+    add $4096, %rax
+    loop 3b
+    btrq $63, 0x134f0
+    movq $0x13003, 0x3000
+2:
+    # Linux copies and executes its own decompressor before replacing CR3.
+    mov 0x90260, %ecx
+    cmp $0x201, %ecx
+    jb fault
+    cmp $0x7000000, %ecx
+    ja fault
+    add $0x1fffff, %ecx
+    shr $21, %ecx
+    mov $0x3040, %edi
+1:
+    btrq $63, (%rdi)
+    add $8, %edi
+    loop 1b
+    mov %cr3, %rax
+    mov %rax, %cr3
     # Route legacy PIT and serial interrupts to the boot CPU through LINT0.
     mov $0xfee00000, %eax
     movl $0x1ff, 0xf0(%rax)

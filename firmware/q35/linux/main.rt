@@ -4,11 +4,21 @@
 
 use core::{ptr, slice};
 
-const PARAMS: usize = 0x90000;
 use q35_ranges::{
-    CMDLINE, HEADER, IMAGE, INITRD, LOAD, clear_page, configuration, dword, qword,
+    CMDLINE, HEADER, IMAGE, LOAD, boot_sizes, clear_page, configuration, dword, qword,
     setup, small_map,
 };
+
+const PARAMS: usize = 0x90000;
+
+// Caller owns CMDLINE and LOAD, disjoint from all live slices through handoff.
+unsafe fn transfer(cmd: &[u8], payload: &[u8]) {
+    unsafe {
+        ptr::copy_nonoverlapping(cmd.as_ptr(), CMDLINE as *mut u8, cmd.len());
+        *((CMDLINE + cmd.len()) as *mut u8) = 0;
+        ptr::copy_nonoverlapping(payload.as_ptr(), LOAD as *mut u8, payload.len());
+    }
+}
 
 fn prepare(
     config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, page: &mut [u8],
@@ -25,11 +35,7 @@ fn prepare(
     if status != b'L' {
         return status;
     }
-    unsafe {
-        ptr::copy_nonoverlapping(cmd.as_ptr(), CMDLINE as *mut u8, cmd.len());
-        *((CMDLINE + cmd.len()) as *mut u8) = 0;
-        ptr::copy_nonoverlapping(kernel[offset..].as_ptr(), LOAD as *mut u8, length);
-    }
+    unsafe { transfer(cmd, &kernel[offset..offset + length]); }
     b'L'
 }
 
@@ -38,7 +44,7 @@ pub fn boot(version: u16, platform: fn(&mut [u8], &[u8], u64) -> bool) -> u8 {
     let info = unsafe { slice::from_raw_parts(0x8010 as *const u8, 24) };
     let (config, map) = (dword(info, 0) as usize, dword(info, 4) as usize);
     let (kernel, initrd) = (dword(info, 8) as usize, dword(info, 12) as usize);
-    if config > 4096 || map > 2560 || kernel > INITRD - IMAGE || initrd > 0x03000000 {
+    if !boot_sizes(config, map, kernel, initrd) {
         return b'D';
     }
     unsafe {

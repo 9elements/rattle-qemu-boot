@@ -54,6 +54,10 @@ Their correspondence still relies on the compiler and build system.
 | Assumed | TOCTOU requires immutable snapshots or exclusive ownership through use, including DMA and other CPUs. SMM call-out prevention requires explicit control-flow and memory isolation. Q35 runs with SMM off |
 | Assumed | Bad specifications, silicon behavior, side channels, physical attacks, compromised dependencies and signing infrastructure need independent controls. No evidence here excludes them |
 
+**Tested · Protection.** [Permissions and fault tests](BOUNDARIES.md) cover
+the paged firmware phase. At Linux handoff the decompressor can write and
+execute its workspace. Firmware W^X does not cover that interval.
+
 ## Trusted computing base
 
 | Status | Component | Required trust |
@@ -61,7 +65,7 @@ Their correspondence still relies on the compiler and build system.
 | Assumed | Proofs | Contracts, MIR semantics, AnTT kernel, elaborator, caches and interfaces. Review the [known holes](../../rattle/docs/THREAT_MODEL.md) and [soundness record](../../antt/docs/soundness-record.md) |
 | Assumed | Build | Source lowering, patched compiler executable, bootstrap, linked AnTT and musl, driver, Bazel and caches, assembler, linker, packer and pin provisioning. The executable itself has no verification verdict |
 | Assumed | Runtime | Q35 startup, pointer fixups, stack reserve, type tables, generated code, panic and overflow handlers. Reusing upstream routines does not transfer their Linux startup assumptions |
-| Assumed | Assembly | Reset, GDT, paging, AP startup, PCI, MMIO, fw_cfg, VirtIO descriptors, device reset, interrupt state and Linux jump |
+| Assumed | Assembly | Reset, GDT, paging, AP startup, PCI, MMIO, fw_cfg, VirtIO MMIO and DMA, device reset, interrupt state and Linux jump |
 | Assumed | Hand-written unsafe code | Physical slices and copies in [platform code](distro/main.rt) and [Linux preparation](linux/main.rt) require valid, nonaliasing, stable mappings. [Library contracts](COVERAGE.md) leave SHA-256 equivalence and full boot protocol interpretation open |
 | Assumed | Platform and OS | Trusted host, KVM, Q35 layout, CPU features, QEMU tables and cooperative DMA devices. ROM integrity, expected digest, kernel, root filesystem and modules remain trusted. No verified update or rollback policy |
 | Assumed | Stage A additions | openSIL C and its glue, PSP/ABL handoff, applicable AGESA or vendor binaries, microcode, board configuration and hardware. A narrow interface limits dependencies. Foreign contracts are assumptions. Privileged C may already have changed memory or registers before returning |

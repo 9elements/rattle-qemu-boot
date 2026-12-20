@@ -16,18 +16,19 @@
 | bzImage | 36 | 0 | 0 | entry coverage and copy bounds, protocol semantics open |
 | SHA-256 | 53 | 0 | 0 | access bounds and termination, algorithm equivalence open |
 | Digest check | 43 | 0 | 0 | exact 32-byte comparison, trusted pin and DMA |
+| Adapter inputs | 41 | 0 | 0 | exact length gates, snapshot and pointer provenance trusted |
 | VirtIO plan | 81 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
 | PCI resources | 59 | 0 | 0 | allocation bounds and ordering, trusted BAR probes and writes |
-| Linux parameters and copies | 0 | 0 | 53 | physical slices, nonaliasing, dispatch |
-| Platform and tables | 0 | 0 | 81 | physical slices, DMA snapshots, PCI |
-| Reset and paging | 0 | 0 | 169 | reset state, ROM, scratch RAM, CPU features |
-| Input and handoff | 0 | 0 | 159 | fw_cfg, DMA, CPU state and Linux ABI |
-| Chipset, PCI and SMP | 0 | 0 | 347 | Q35 devices, APIC, AP startup and parking |
+| Linux parameters and copies | 0 | 0 | 56 | physical slices, nonaliasing, dispatch |
+| Platform and tables | 0 | 0 | 75 | physical slices, DMA snapshots, PCI |
+| Reset and paging | 0 | 0 | 246 | reset state, ROM, scratch RAM, CPU features |
+| Input and handoff | 0 | 0 | 188 | fw_cfg, DMA, CPU state and Linux ABI |
+| Chipset, PCI and SMP | 0 | 0 | 349 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
-| Host image | 0 | 0 | 109 | ELF layout, extent and kernel provenance |
+| Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
 | Build and evidence | 0 | 0 | 151 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 725 | 0 | 1300 | See boundaries below |
+| Total | 766 | 0 | 1408 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -80,6 +81,10 @@
   calls a freshly loaded Rattle stage per BAR, request and final boot. Each
   invocation starts with unrelocated data. The stage takes 1 MiB less 4 KiB
   of stack to reserve room for the assembly frames.
+* Firmware input gates prove exact profile and length predicates. Mutations
+  admit oversized maps, mismatched kernel lengths or nine CPUs. The [unsafe
+  adapters](BOUNDARIES.md) must supply the actual addresses and lengths.
+  W^X, fault delivery and DMA behavior are tested or trusted.
 
 ## Replay
 

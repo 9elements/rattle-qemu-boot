@@ -3,8 +3,8 @@
 
 use core::slice;
 use q35_ranges::{
-    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, link, matches, memory_map, publish, put, qword,
-    smbios as prepare_smbios, word,
+    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, install, kernel_size, matches, memory_map,
+    platform_sizes, put, qword, word,
 };
 
 // The adapter calls only between requests. The mailbox never overlaps DMA buffers.
@@ -41,29 +41,23 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
     let smbios = dword(info, 12) as usize;
     let rom = dword(info, 20);
     let cpus = word(info, 24) as usize;
-    if commands > 65536 || tables > FADT - TABLES || cpus < 2 || cpus > 8 || dword(info, 8) != 20
-        || smbios < 24 || smbios > 0x100000 || dword(info, 16) != 24
-        || rom < 65536 || rom > 0xff0000 || rom % 65536 != 0 {
+    if !platform_sizes(commands, tables, smbios, cpus, dword(info, 8), dword(info, 16), rom) {
         return false;
     }
     unsafe {
         if !q35_io::pci(slice::from_raw_parts(0x30000 as *const u32, 1024)) {
             return false;
         }
-        let anchor = slice::from_raw_parts_mut(0xf0100 as *mut u8, 24);
-        let bios = slice::from_raw_parts_mut(SMBIOS as *mut u8, smbios);
-        if !prepare_smbios(anchor, bios, rom as usize) {
-            return false;
-        }
-        put(page, 0x70, RSDP as u32);
-        let tables = slice::from_raw_parts_mut(TABLES as *mut u8, tables);
-        let rsdp = slice::from_raw_parts_mut(RSDP as *mut u8, 36);
-        if !link(slice::from_raw_parts(0x40000 as *const u8, commands), tables, &mut rsdp[..20]) {
-            return false;
-        }
-        publish(
-            tables, rsdp, slice::from_raw_parts_mut(FADT as *mut u8, 276),
-            slice::from_raw_parts_mut(XSDT as *mut u8, 512), cpus,
+        install(
+            page,
+            slice::from_raw_parts(0x40000 as *const u8, commands),
+            slice::from_raw_parts_mut(TABLES as *mut u8, tables),
+            slice::from_raw_parts_mut(RSDP as *mut u8, 36),
+            slice::from_raw_parts_mut(0xf0100 as *mut u8, 24),
+            slice::from_raw_parts_mut(SMBIOS as *mut u8, smbios),
+            slice::from_raw_parts_mut(FADT as *mut u8, 276),
+            slice::from_raw_parts_mut(XSDT as *mut u8, 512),
+            cpus, rom as usize,
         )
     }
 }
@@ -77,7 +71,7 @@ fn main() -> u8 {
         let info = slice::from_raw_parts(0x8010 as *const u8, 12);
         let pin = slice::from_raw_parts(0x8080 as *const u8, 44);
         let size = dword(pin, 8) as usize;
-        if size < 4096 || size > 0x04000000 || size != dword(info, 8) as usize {
+        if !kernel_size(size, dword(info, 8) as usize) {
             return b'D';
         }
         if !matches(slice::from_raw_parts(0x08000000 as *const u8, size), &pin[12..]) {

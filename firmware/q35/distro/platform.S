@@ -340,31 +340,33 @@ ap32:
     mov %eax, %ds
     mov %eax, %es
     mov %eax, %ss
+    mov $1, %eax
+    cpuid
+    shr $24, %ebx
+    test %ebx, %ebx
+    jz failed
+    cmp $7, %ebx
+    ja failed
+    shl $12, %ebx
+    lea 0x61000(%ebx), %esp
+    lidt idt32_ptr
     mov $0x620, %eax
     mov %eax, %cr4
     mov $0x1000, %eax
     mov %eax, %cr3
     mov $0xc0000080, %ecx
     rdmsr
-    or $0x100, %eax
+    or $0x900, %eax
     wrmsr
     mov %cr0, %eax
     and $0x9fffffff, %eax
-    or $0x80000000, %eax
+    or $0x80010000, %eax
     mov %eax, %cr0
     ljmp $24, $ap64
 
 .code64
 ap64:
-    mov $1, %eax
-    cpuid
-    shr $24, %ebx
-    test %ebx, %ebx
-    jz fw_error
-    cmp $7, %ebx
-    ja fw_error
-    shl $12, %ebx
-    lea 0x61000(%rbx), %esp
+    lidt idt_ptr(%rip)
     call cache_ram
     lock incl READY
 1:

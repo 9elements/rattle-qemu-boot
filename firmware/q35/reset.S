@@ -2,7 +2,7 @@
 
 .section .reset, "ax"
 .code16
-.global reset, gdt_ptr, overflow, panic
+.global reset, gdt_ptr, overflow, panic, fault, failed
 reset:
     jmp start16
     .fill 16 - (. - reset), 1, 0xff
@@ -38,6 +38,12 @@ protected:
     mov %eax, %fs
     mov %eax, %gs
 
+    mov $0x200000, %esp
+    lidt idt32_ptr
+#ifdef FAULT32
+    int $31
+#endif
+
     # These scratch addresses must no longer alias.
     movl $0, 0x7000
     movl $1, 0x107000
@@ -55,6 +61,11 @@ protected:
     test $32, %ebx
     jz failed
 
+    mov $0x80000001, %eax
+    cpuid
+    test $0x100000, %edx
+    jz failed
+
     # PML4, PDPT and four directories of 2 MiB identity mappings.
     xor %eax, %eax
     mov $0x1000, %edi
@@ -70,9 +81,25 @@ protected:
     mov $2048, %ecx
 1:
     mov %eax, (%edi)
+    movl $0x80000000, 4(%edi)
     add $8, %edi
     add $0x200000, %eax
     loop 1b
+
+    # Split the last 2 MiB. Only the two reset pages execute.
+    movl $0x12003, 0x6ff8
+    movl $0, 0x6ffc
+    mov $0x12000, %edi
+    mov $0xffe00001, %eax
+    mov $512, %ecx
+2:
+    mov %eax, (%edi)
+    movl $0x80000000, 4(%edi)
+    add $8, %edi
+    add $4096, %eax
+    loop 2b
+    movl $0, 0x12ff4
+    movl $0, 0x12ffc
 
     mov $0x40620, %eax     # OSXSAVE, OSXMMEXCPT, OSFXSR and PAE
     mov %eax, %cr4
@@ -80,11 +107,11 @@ protected:
     mov %eax, %cr3
     mov $0xc0000080, %ecx
     rdmsr
-    or $0x100, %eax
+    or $0x900, %eax
     wrmsr
     mov %cr0, %eax
     and $0x9ffffff3, %eax
-    or $0x80000022, %eax
+    or $0x80010022, %eax
     mov %eax, %cr0
     ljmp $24, $long_mode
 failed:
@@ -102,6 +129,12 @@ long_mode:
     xsetbv
     fninit
     ldmxcsr mxcsr(%rip)
+#ifdef FAULT_VECTOR
+    int $FAULT_VECTOR
+#endif
+#ifdef FAULT_NX
+    call *%rsp
+#endif
 #ifdef CONTROL
     mov $'A', %al
 #else
@@ -112,6 +145,11 @@ long_mode:
     jmp result
 
 stage:
+    # Revoke execution before overwriting the old stage.
+    movabs $0x8000000000200083, %rax
+    mov %rax, 0x3008
+    mov %cr3, %rax
+    mov %rax, %cr3
     # Each call gets fresh objects, BSS and relocations.
     # Manifest has an entry address and three (source, destination, file, memory) records.
     lea manifest+4(%rip), %rbx
@@ -128,6 +166,32 @@ load:
     add $16, %rbx
     dec %ebp
     jnz load
+    # Build R/NX, R/X and RW/NX from the ordered PT_LOAD starts.
+    mov manifest+24(%rip), %ebx
+    mov manifest+40(%rip), %ebp
+    mov $0x7000, %edi
+    mov $0x200000, %esi
+3:
+    mov %esi, %eax
+    or $1, %eax
+    cmp %ebx, %esi
+    jb 4f
+    cmp %ebp, %esi
+    jb 5f
+    or $2, %eax
+4:
+    bts $63, %rax
+5:
+    stosq
+    add $4096, %esi
+    cmp $0x400000, %esi
+    jb 3b
+    movq $0x7003, 0x3008
+    mov %cr3, %rax
+    mov %rax, %cr3
+#ifdef FAULT_TEXT
+    movb $0, (%rbx)
+#endif
     mov manifest(%rip), %eax
     jmp *%rax
 #endif
@@ -145,6 +209,9 @@ exit:
     hlt
     jmp exit
 
+fault:
+    mov $0x14, %al
+    jmp exit
 overflow:
     mov $0x11, %al
     jmp exit
@@ -162,13 +229,28 @@ mxcsr:
 .endm
 .balign 16
 idt:
-    .zero 3 * 16
+    .rept 3
+    gate fault_offset
+    .endr
     gate overflow_offset
-    .zero 2 * 16
+    .rept 2
+    gate fault_offset
+    .endr
     gate panic_offset
+    .rept 25
+    gate fault_offset
+    .endr
 idt_ptr:
     .word idt_ptr - idt - 1
     .quad idt
+
+idt32:
+    .rept 32
+    .word failed_offset, 8, 0x8e00, 0xffff
+    .endr
+idt32_ptr:
+    .word idt32_ptr - idt32 - 1
+    .long idt32
 
 #ifdef LINUX_BOOT
 #include "linux/fw_cfg.S"

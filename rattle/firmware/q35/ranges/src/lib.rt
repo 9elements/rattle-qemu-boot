@@ -626,3 +626,48 @@ pub fn matches(data: &[u8], expected: &[u8]) -> bool
     }
     equal_digest(&digest, expected)
 }
+
+#[total]
+pub fn boot_sizes(config: usize, map: usize, kernel: usize, initrd: usize) -> bool
+    ensures { (result ≡ true) ↔ (config ≤ 4096 × map ≤ 2560 × kernel ≤ 67108864 × initrd ≤ 50331648) }
+{
+    config <= 4096 && map <= 2560 && kernel <= INITRD - IMAGE && initrd <= 0x03000000
+}
+
+#[total]
+pub fn kernel_size(size: usize, reported: usize) -> bool
+    ensures { (result ≡ true) ↔ (4096 ≤ size × size ≤ 67108864 × size ≡ reported) }
+{
+    size >= 4096 && size <= 0x04000000 && size == reported
+}
+
+#[total]
+pub fn platform_sizes(commands: usize, tables: usize, smbios: usize, cpus: usize,
+                      root: u32, anchor: u32, rom: u32) -> bool
+    ensures {
+        (result ≡ true) ↔ (commands ≤ 65536 × tables ≤ 524288 × 2 ≤ cpus × cpus ≤ 8
+            × root ≡ 20 × 24 ≤ smbios × smbios ≤ 1048576 × anchor ≡ 24
+            × 65536 ≤ rom × rom ≤ 16711680 × rom % 65536 ≡ 0)
+    }
+{
+    commands <= 65536 && tables <= FADT - TABLES && cpus >= 2 && cpus <= 8 && root == 20
+        && smbios >= 24 && smbios <= 0x100000 && anchor == 24
+        && rom >= 65536 && rom <= 0xff0000 && rom % 65536 == 0
+}
+
+#[total]
+pub fn install(page: &mut [u8], commands: &[u8], tables: &mut [u8], rsdp: &mut [u8],
+               anchor: &mut [u8], bios: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8],
+               cpus: usize, rom: usize) -> bool
+    requires { length page.old ≡ 4096 }
+    ensures {
+        result ≡ true → length rsdp.old ≡ 36 × length commands.now % 128 ≡ 0
+            × length tables.old ≤ 524288 × length xsdt.old ≡ 512 × length anchor.old ≡ 24
+    }
+{
+    if rsdp.len() != 36 || !smbios(anchor, bios, rom) {
+        return false;
+    }
+    put(page, 0x70, RSDP as u32);
+    link(commands, tables, &mut rsdp[..20]) && publish(tables, rsdp, fadt, xsdt, cpus)
+}

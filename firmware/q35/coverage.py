@@ -39,8 +39,12 @@ def generate():
         ("pub fn setup(", "bzImage", "entry coverage and copy bounds, protocol semantics open"),
         ("const K:", "SHA-256", "access bounds and termination, algorithm equivalence open"),
         ("pub fn equal_digest(", "Digest check", "exact 32-byte comparison, trusted pin and DMA"),
+        ("pub fn boot_sizes(", "Adapter inputs", "exact length gates, snapshot and pointer provenance trusted"),
     ]
-    starts = [library.index(key) if key.startswith(("const ", "pub const ")) else library.rindex("#[total]", 0, library.index(key)) for key, _, _ in groups]
+    starts = []
+    for key, _, _ in groups:
+        pos = library.index(key)
+        starts.append(pos if key.startswith(("const ", "pub const ")) else library.rindex("#[total]", 0, pos))
     starts[0] = 0
     for (_, name, note), start, end in zip(groups, starts, starts[1:] + [len(library)]):
         rows.append((name, [count(library[start:end].splitlines()), 0, 0], note))

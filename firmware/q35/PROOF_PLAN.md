@@ -15,9 +15,10 @@ artifacts before linking prebuilt library objects.
 **Tested · Gap.** The [firmware link](../../rattle/compiler/backend/codegen/src/program.rt)
 selects `Starter::FirmwareQ35` via `link_calling` and `unproved_runtime`.
 The [CLI gate](../../rattle/compiler/cli/src/arguments.rt) forbids verdicts.
-The loader maps 4 GiB writable and executable, handles only two exception
-vectors and trusts the host-built manifest. Successful boots cannot establish
-the target property.
+The [loader](BOUNDARIES.md) enforces W^X during stage execution, installs
+exception gates and trusts the host manifest. Linux gets temporary writable
+executable memory for decompression at handoff. Successful boots cannot
+establish the target property.
 
 ## Proof order
 

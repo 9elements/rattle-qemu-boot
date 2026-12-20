@@ -11,6 +11,9 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2] / "rattle"
 controls = {"ranges": [
+    ("lib.rt", "map <= 2560", "map <= 2561", "boot_sizes-returns-goal"),
+    ("lib.rt", "size == reported", "size != reported", "kernel_size-returns-goal"),
+    ("lib.rt", "cpus <= 8 && root", "cpus <= 9 && root", "platform_sizes-returns-goal"),
     ("lib.rt", "let mut count = 7;", "let mut count = 6;", "memory_map-loop-pos-init-goal"),
     ("lib.rt", "length <= 0x200", "length < 0x200", "setup-returns-clause-payload-goal"),
     ("lib.rt", "page.fill(0);", "page.fill(1);", "clear_page-returns-goal"),
