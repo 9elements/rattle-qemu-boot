@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+
+#[total]
+pub fn transfer(size: u32) -> usize
+    ensures { (result ≡ 0) ↔ (size < 4096 ⊎ 67108864 < size) }
+    ensures rounded { result ≢ 0 → size ≤ result × result < size + 512 × result % 512 ≡ 0 × result ≤ 67108864 }
+{
+    if size < 4096 || size > 0x04000000 {
+        return 0;
+    }
+    ((size as usize + 511) / 512) * 512
+}
+
+#[total]
+pub fn fits(sector: u64, count: u64, capacity: u64) -> bool
+    ensures { (result ≡ true) ↔ (sector + count ≤ capacity) }
+{
+    sector <= capacity && count <= capacity - sector
+}
+
+#[total]
+pub fn completed(id: u32, used: u32, status: u8, requested: usize) -> bool
+    ensures { (result ≡ true) ↔ (id ≡ 0 × used ≡ requested + 1 × status ≡ 0 × 0 < requested × requested ≤ 131072) }
+{
+    requested > 0 && requested <= 131072 && id == 0 && used as usize == requested + 1 && status == 0
+}
+
+#[total]
+fn chunk(total: usize, offset: usize) -> usize
+    requires { offset < total × total ≤ 67108864 }
+    ensures { 0 < result × result ≤ 131072 × offset + result ≤ total }
+    ensures last { result < 131072 → offset + result ≡ total }
+{
+    let remaining = total - offset;
+    if remaining > 131072 { 131072 } else { remaining }
+}
+
+#[total]
+fn descriptor(ring: &mut [u32], offset: usize, size: usize, sector: u64)
+    requires { length ring.old ≡ 196 × offset + size ≤ 67108864 × 0 < size × size ≤ 131072 }
+    ensures size_field { get_elem? ring.new 6 ≡ Some size }
+    ensures destination { get_elem? ring.new 4 ≡ Some (134217728 + offset) }
+    ensures lba { get_elem? ring.new 194 ≡ Some (sector % 4294967296) × get_elem? ring.new 195 ≡ Some (sector / 4294967296) }
+{
+    // One header, a device-writable data span and one status byte.
+    ring[0] = 0x50300;
+    ring[1] = 0;
+    ring[2] = 16;
+    ring[3] = 0x10001;
+    ring[5] = 0;
+    ring[7] = 0x20003;
+    ring[8] = 0x50310;
+    ring[9] = 0;
+    ring[10] = 1;
+    ring[11] = 2;
+    ring[192] = 0;
+    ring[193] = 0;
+    ring[194] = (sector % 0x100000000) as u32;
+    ring[195] = (sector / 0x100000000) as u32;
+    ring[4] = (0x08000000 + offset) as u32;
+    ring[6] = size as u32;
+}
+
+// Return 1 to submit, 2 after the last completion, or 0 to stop.
+#[total]
+pub fn request(ring: &mut [u32], size: u32, sector: u64, capacity: u64,
+               index: usize, id: u32, used: u32, status: u8) -> u8
+    requires { length ring.old ≡ 196 }
+    ensures submit { result ≡ 1 → index < 512 × index * 131072 < 67108864 × 4096 ≤ size × size ≤ 67108864 }
+    ensures finish { result ≡ 2 → size ≤ index * 131072 × 0 < index × index ≤ 512 × id ≡ 0 × status ≡ 0 }
+{
+    let total = transfer(size);
+    if total == 0 || !fits(sector, (total / 512) as u64, capacity) || index > 512 {
+        return 0;
+    }
+    let offset = index * 131072;
+    if index != 0 {
+        let last = offset - 131072;
+        if last >= total || !completed(id, used, status, chunk(total, last)) {
+            return 0;
+        }
+    }
+    if offset >= total {
+        return 2;
+    }
+    let count = chunk(total, offset);
+    descriptor(ring, offset, count, sector + (offset / 512) as u64);
+    1
+}
+
+#[total]
+fn allocate(next: u32, size: usize, first: usize, limit: usize) -> (u32, u32)
+    requires { limit ≤ 4294967295 }
+    ensures range { result.0 ≢ 0 → first ≤ result.0 × next ≤ result.0 × result.0 + size ≡ result.1 × result.1 ≤ limit }
+    ensures aligned { result.0 ≢ 0 → 0 < size × result.0 % size ≡ 0 }
+{
+    if size == 0 || size > limit || size & (size - 1) != 0 || (next as usize) < first {
+        return (0, 0);
+    }
+    let base = (next as usize + size - 1) & !(size - 1);
+    if base < next as usize || base % size != 0 || base > limit || size > limit - base {
+        return (0, 0);
+    }
+    (base as u32, (base + size) as u32)
+}
+
+#[total]
+pub fn bar(next: u32, mask: u32, io: bool) -> (u32, u32)
+    ensures io_range { result.0 ≢ 0 → io ≡ true → 49152 ≤ result.0 × result.1 ≤ 65536 }
+    ensures mmio_range { result.0 ≢ 0 → io ≡ false → 3221225472 ≤ result.0 × result.1 ≤ 4026531840 }
+    ensures advances { result.0 ≢ 0 → next ≤ result.0 × result.0 < result.1 }
+{
+    if io {
+        allocate(next, 0x100000000 - (mask as usize & !3), 0xc000, 0x10000)
+    } else {
+        allocate(next, 0x100000000 - (mask as usize & !15), 0xc0000000, 0xf0000000)
+    }
+}
+
+#[total]
+pub fn pci(inventory: &[u32]) -> bool
+    ensures { result ≡ true → 4 ≤ length inventory.now }
+{
+    if inventory.is_empty() {
+        return false;
+    }
+    let count = inventory[0] as usize;
+    if count < 4 || count > 256 || count * 3 + 1 > inventory.len() {
+        return false;
+    }
+    let mut disk = false;
+    let mut nic = false;
+    let mut host = false;
+    let mut lpc = false;
+    for i in 0..count {
+        let pos = 1 + 3 * i;
+        let devfn = inventory[pos];
+        let id = inventory[pos + 1];
+        let class = inventory[pos + 2] >> 16;
+        if id == 0x10411af4 && class == 0x0200 && devfn == 16 {
+            nic = true;
+        } else if id == 0x10421af4 && class == 0x0100 && devfn == 8 {
+            disk = true;
+        } else if id == 0x29c08086 && devfn == 0 {
+            host = true;
+        } else if id == 0x29188086 && devfn == 0xf8 {
+            lpc = true;
+        }
+    }
+    host && lpc && disk && nic
+}

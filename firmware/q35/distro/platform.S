@@ -1,6 +1,34 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* Q35 host bridge and ICH9 LPC. Enable ECAM before QEMU generates ACPI. */
+.set MAIL, 0x8050
+service:
+    push %rbx
+    push %rcx
+    push %rdx
+    push %rsi
+    push %rdi
+    push %r8
+    push %r9
+    push %r10
+    push %rbp
+    mov %rsp, %rbx
+    and $-16, %rsp
+    sub $16, %rsp
+    mov %rbx, (%rsp)
+    call stage
+    mov (%rsp), %rsp
+    pop %rbp
+    pop %r10
+    pop %r9
+    pop %r8
+    pop %rdi
+    pop %rsi
+    pop %rdx
+    pop %rcx
+    pop %rbx
+    ret
+
 chipset:
     movw $0x3f8, 0x400
     movw $0x9f00, 0x40e           # 4 KiB EBDA just below the VGA window
@@ -80,19 +108,14 @@ next_bar:
     test $1, %al
     jnz io_bar
     mov %eax, %edx
-    and $-16, %eax
+    mov %eax, MAIL+4
+    mov %r8d, MAIL+8
+    movl $2, MAIL
+    call service
+    test %al, %al
     jz fw_error
-    mov %eax, %ebx
-    neg %ebx
-    lea -1(%r8,%rbx), %ebp
-    and %eax, %ebp
-    lea (%rbp,%rbx), %r8d
-    cmp $0xc0000000, %ebp
-    jb fw_error
-    cmp $0xf0000000, %r8d
-    ja fw_error
-    cmp %ebp, %r8d
-    jbe fw_error
+    mov MAIL+12, %ebp
+    mov MAIL+16, %r8d
     mov %ebp, (%rsi,%rcx)
     or $2, %r10d
     test $4, %dl
@@ -103,18 +126,14 @@ next_bar:
     movl $0, (%rsi,%rcx)
     jmp bar_done
 io_bar:
-    and $-4, %eax
-    mov %eax, %ebx
-    neg %ebx
-    lea -1(%r9,%rbx), %ebp
-    and %eax, %ebp
-    lea (%rbp,%rbx), %r9d
-    cmp $0xc000, %ebp
-    jb fw_error
-    cmp $0x10000, %r9d
-    ja fw_error
-    cmp %ebp, %r9d
-    jbe fw_error
+    mov %eax, MAIL+4
+    mov %r9d, MAIL+8
+    movl $3, MAIL
+    call service
+    test %al, %al
+    jz fw_error
+    mov MAIL+12, %ebp
+    mov MAIL+16, %r9d
     mov %ebp, (%rsi,%rcx)
     or $1, %r10d
 bar_done:

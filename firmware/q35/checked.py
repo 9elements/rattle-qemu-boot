@@ -10,7 +10,7 @@ import sys
 
 TARGET = "//firmware/q35:checked"
 MANIFEST = Path("bazel-bin/firmware/q35/checked.sha256")
-LIBRARIES = ("library/core/core", "firmware/q35/ranges/q35_ranges")
+LIBRARIES = ("library/core/core", "firmware/q35/ranges/q35_ranges", "firmware/q35/io/q35_io")
 
 
 def digest(path):
@@ -44,9 +44,10 @@ def verify(snapshot, compiler, manifest):
         # A non-sliced library's .typing contains its checked theorem.
         if not stem.with_suffix(".theorem").stat().st_size:
             raise ValueError(f"empty theorem for {stem}")
-    for path in Path("firmware/q35/ranges").rglob("*"):
-        if path.is_file() and path not in hashes:
-            raise ValueError(f"untracked proof input {path}")
+        if lib.startswith("firmware/"):
+            for path in Path(lib).parent.rglob("*"):
+                if path.is_file() and path not in hashes:
+                    raise ValueError(f"untracked proof input {path}")
 
 
 def main():

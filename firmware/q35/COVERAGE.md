@@ -16,16 +16,18 @@
 | bzImage | 36 | 0 | 0 | entry coverage and copy bounds, protocol semantics open |
 | SHA-256 | 53 | 0 | 0 | access bounds and termination, algorithm equivalence open |
 | Digest check | 43 | 0 | 0 | exact 32-byte comparison, trusted pin and DMA |
+| VirtIO plan | 81 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
+| PCI resources | 59 | 0 | 0 | allocation bounds and ordering, trusted BAR probes and writes |
 | Linux parameters and copies | 0 | 0 | 53 | physical slices, nonaliasing, dispatch |
-| Platform and tables | 0 | 0 | 83 | physical slices, DMA snapshots, PCI |
-| Reset and paging | 0 | 0 | 166 | reset state, ROM, scratch RAM, CPU features |
+| Platform and tables | 0 | 0 | 81 | physical slices, DMA snapshots, PCI |
+| Reset and paging | 0 | 0 | 169 | reset state, ROM, scratch RAM, CPU features |
 | Input and handoff | 0 | 0 | 159 | fw_cfg, DMA, CPU state and Linux ABI |
-| Chipset, PCI and SMP | 0 | 0 | 329 | Q35 devices, APIC, AP startup and parking |
-| VirtIO disk | 0 | 0 | 179 | device ownership, descriptors, completion, reset |
+| Chipset, PCI and SMP | 0 | 0 | 347 | Q35 devices, APIC, AP startup and parking |
+| VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
 | Host image | 0 | 0 | 109 | ELF layout, extent and kernel provenance |
-| Build and evidence | 0 | 0 | 142 | Bazel graph, snapshots, cache and tool integrity |
+| Build and evidence | 0 | 0 | 151 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 585 | 0 | 1295 | See boundaries below |
+| Total | 725 | 0 | 1300 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -66,6 +68,18 @@
   rely on review and differential tests. No claim about collision resistance.
 * Negative controls reduce the initial E820 count, accept a payload ending
   at the entry offset, poison both clear operations or invert the comparison.
+
+* [Device contracts](../../rattle/firmware/q35/io/src/lib.rt) cover sector
+  rounding, capacity, chunk bounds, descriptor destination, size and both
+  LBA words, and exact completion acceptance. PCI proves window bounds,
+  monotonic allocation and alignment given a valid size. Correct device
+  identity, BAR probes, command flags, DMA isolation, ordering and the
+  sequence of submissions remain trusted. Negative controls omit a rounding
+  byte, zero the descriptor size, omit the status byte or shorten a BAR.
+* The assembly adapter snapshots a single completion between requests. It
+  calls a freshly loaded Rattle stage per BAR, request and final boot. Each
+  invocation starts with unrelocated data. The stage takes 1 MiB less 4 KiB
+  of stack to reserve room for the assembly frames.
 
 ## Replay
 

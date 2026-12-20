@@ -65,38 +65,20 @@ disk:
     cmpw $0, 30(%rsi)
     jne disk_error
 
-    mov PIN+8, %r8d
-    sub $4096, %r8d
-    cmp $(0x04000000-4096), %r8d
-    ja disk_error
-    add $(4096+511), %r8d
-    and $-512, %r8d
+    movl $1, MAIL
     mov 0x2004(%rsi), %eax
-    shl $32, %rax
-    mov 0x2000(%rsi), %edx
-    or %rdx, %rax
-    sub PIN, %rax
-    jc disk_error
-    mov %r8d, %edx
-    shr $9, %edx
-    cmp %rdx, %rax
-    jb disk_error
-
+    mov %eax, MAIL+8
+    mov 0x2000(%rsi), %eax
+    mov %eax, MAIL+4
     xor %eax, %eax
     mov $VRING, %edi
     mov $512, %ecx
     rep stosq
-    mov $VRING, %edi
-    movl $REQUEST, (%rdi)
-    movl $16, 8(%rdi)
-    movl $0x10001, 12(%rdi)
-    movl $IMAGE, 16(%rdi)
-    movl $0x20003, 28(%rdi)
-    movl $STATUS, 32(%rdi)
-    movl $1, 40(%rdi)
-    movw $2, 44(%rdi)
-    mov PIN, %rax
-    mov %rax, REQUEST+8
+    mov %rax, MAIL+12
+    mov %rax, MAIL+20
+    call service
+    cmp $1, %al
+    jne disk_error
     movw $1, AVAIL                 # poll completions with interrupts masked
     movw $8, 24(%rsi)
     movl $VRING, 32(%rsi)
@@ -107,10 +89,6 @@ disk:
     movb $15, 20(%rsi)
     xor %r9d, %r9d
 2:
-    mov $0x20000, %edx
-    cmp %edx, %r8d
-    cmovb %r8d, %edx
-    mov %edx, 24(%rdi)
     movb $0xff, STATUS
     mov %r9d, %ebp
     and $7, %ebp
@@ -128,19 +106,17 @@ disk:
     jmp disk_error
 4:
     lfence
-    cmpl $0, USED+4(,%rbp,8)
+    mov %r9d, MAIL+12
+    mov USED+4(,%rbp,8), %rax
+    mov %rax, MAIL+16
+    movzbl STATUS, %eax
+    mov %eax, MAIL+24
+    call service
+    cmp $1, %al
+    je 2b
+    cmp $2, %al
     jne disk_error
-    lea 1(%rdx), %eax
-    cmp %eax, USED+8(,%rbp,8)
-    jne disk_error
-    cmpb $0, STATUS
-    jne disk_error
-    add %edx, 16(%rdi)
-    sub %edx, %r8d
-    shr $9, %edx
-    add %rdx, REQUEST+8
-    test %r8d, %r8d
-    jnz 2b
+    movl $0, MAIL
     call disk_reset
     movw $2, 4(%rbx)              # revoke bus mastering before hashing or starting Linux
     mov PIN+8, %eax

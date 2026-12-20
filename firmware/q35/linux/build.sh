@@ -11,9 +11,12 @@ stage=$(mktemp -d "$out/inputs.XXXXXXXX")
 python3 "$src/../checked.py" "$stage" "$compiler"
 inputs=("q35_ranges=$stage/q35_ranges.rti" "boot=$src/main.rt,core,q35_ranges")
 flags=()
+stack=1048576
 if [[ ${2:-} == distro ]]; then
     dist=$src/../distro
-    inputs=("q35_ranges=$stage/q35_ranges.rti" "linux=$src/main.rt,core,q35_ranges" "boot=$dist/main.rt,core,linux,q35_ranges")
+    # Reserve 4 KiB above the stage stack for the assembly service frames.
+    stack=1044480
+    inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_io=$stage/q35_io.rti" "linux=$src/main.rt,core,q35_ranges" "boot=$dist/main.rt,core,linux,q35_ranges,q35_io")
     flags=(-DDISTRO "-Wa,-I$out")
     [[ $(stat -c %s "$out/kernel.pin") == 44 ]] || { echo "Invalid kernel.pin" >&2; exit 1; }
     sha256sum "$dist"/{main.rt,platform.S,block.S} "$out/kernel.pin"
@@ -22,7 +25,7 @@ sha256sum "$compiler" "$src"/{main.rt,fw_cfg.S} "$src"/../{reset.S,rom.ld,pack.p
 (
     set -x
     "$compiler" build --unproved --baseline --firmware-q35 \
-        --stack-size 1048576 --table-space 1048576 --crate-name boot \
+        --stack-size "$stack" --table-space 1048576 --crate-name boot \
         --output "$out/boot.elf" --library-crates core \
         "core=$stage/core.rti" "${inputs[@]}"
 )
@@ -34,7 +37,9 @@ if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"
 fi
 grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
 if [[ ${2:-} == distro ]]; then
-    grep -E 'call[[:space:]]+.*<q35_ranges::within>' "$out/boot.dis"
+    for symbol in q35_ranges::{within,link,memory_map,setup,matches} q35_io::{bar,request,pci}; do
+        grep -E "call[[:space:]]+.*<$symbol>" "$out/boot.dis"
+    done
 fi
 cd "$src/.."
 if [[ ${3:-} == diagnose ]]; then

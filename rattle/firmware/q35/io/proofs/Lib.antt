@@ -1,0 +1,5 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same, at_set_other
+
+pub ruleset default_tactic = (auto, at_set_same, at_set_other)

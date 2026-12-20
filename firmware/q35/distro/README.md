@@ -46,6 +46,15 @@ Only the exact MCFG denial below permits continuing to the diagnostic boot.
 
 ## Reset to userspace
 
+[Checked Rattle](../../../rattle/firmware/q35/io/src/lib.rt) computes BAR
+allocations and builds each VirtIO read. The loader reloads the stage for
+every call. Assembly passes a 28-byte mailbox at `0x8050`. Request mode 1
+uses capacity at +4, ordinal at +12, completed ID at +16, used length at +20
+and status at +24. The 44-byte kernel pin is at `0x8080`. Modes 2 and 3
+take a memory or I/O mask and cursor at +4 and +8 and return base and end
+at +12 and +16. Mode 0 selects the final digest check and boot.
+
+
 [reset.S](../reset.S) enters long mode and starts the Q35 loader from the custom
 BIOS. QEMU supplies platform metadata through [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html).
 The ROM owns the command line. The QEMU command has no `-kernel`, `-initrd` or
@@ -104,8 +113,8 @@ settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 131072 bytes | `1500dbf31e16c18a30a59f2faa462e813360b1fdc0030f039502b665b5e3b2c5` |
-| Diagnostic BIOS, 131072 bytes | `71c3189155a7a0c5069372a348939bf223cf786201605f7461baa94de8a3ff95` |
+| Normal BIOS, 196608 bytes | `25f0485b3f8ece4b4e1d8b2cead27d728efb229144381cf56c409634fa6dc1ff` |
+| Diagnostic BIOS, 196608 bytes | `f862b64b2a9140c8c5f2a698b0061d845b9ad1ad42ced9153da7d9d83b4cd0b7` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA

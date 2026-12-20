@@ -5,12 +5,12 @@
 from pathlib import Path
 import shutil
 import subprocess
+import argparse
 import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[2] / "rattle"
-package = Path("firmware/q35/ranges")
-controls = [
+controls = {"ranges": [
     ("lib.rt", "let mut count = 7;", "let mut count = 6;", "memory_map-loop-pos-init-goal"),
     ("lib.rt", "length <= 0x200", "length < 0x200", "setup-returns-clause-payload-goal"),
     ("lib.rt", "page.fill(0);", "page.fill(1);", "clear_page-returns-goal"),
@@ -20,7 +20,12 @@ controls = [
     ("lib.rt", "width == 4 || width == 8", "width == 4 || width == 9", "relocation-returns-goal"),
     ("lib.rt", "(rom / 65536 - 1) as u8", "(rom / 65536) as u8", "smbios_size-returns-goal"),
     ("lib.rt", "length <= capacity - start", "length <= capacity", "within-returns-goal"),
-]
+], "io": [
+    ("lib.rt", "size as usize + 511", "size as usize + 510", "transfer-returns-clause-rounded-goal"),
+    ("lib.rt", "ring[6] = size as u32", "ring[6] = 0", "descriptor-returns-clause-size_field-goal"),
+    ("lib.rt", "used as usize == requested + 1", "used as usize == requested", "completed-returns-goal"),
+    ("lib.rt", "(base + size) as u32", "(base + size - 1) as u32", "allocate-returns-clause-range-goal"),
+]}
 
 
 def build(target, log, check=False, rejection=None):
@@ -36,17 +41,19 @@ def build(target, log, check=False, rejection=None):
     print(log.stem, "rejected" if rejection is not None else "passed", flush=True)
 
 
-def test(out):
+def test(out, name, mutations):
+    package = Path("firmware/q35") / name
+    crate = "q35_" + name
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mutation-", dir=root / package.parent) as tmp:
         path = Path(tmp)
         shutil.copytree(root / package, path, dirs_exist_ok=True)
         label = path.relative_to(root)
-        target = f"//{label}:q35_ranges"
+        target = f"//{label}:{crate}"
         build(target, out / "positive.log")
         build(target, out / "current.log", True)
-        stem = root / "bazel-bin" / label / "q35_ranges"
-        for ext in (() if "--mutations" in sys.argv else ("theorem", "typing", "rti", "rto")):
+        stem = root / "bazel-bin" / label / crate
+        for ext in (() if mutations else ("theorem", "typing", "rti", "rto")):
             artifact = stem.with_suffix("." + ext)
             artifact.unlink()
             build(target, out / f"missing-{ext}.log", True, "not up-to-date")
@@ -55,9 +62,7 @@ def test(out):
             artifact.write_bytes(b"stale")
             build(target, out / f"stale-{ext}.log", True, "not up-to-date")
             build(target, out / f"rebuild-{ext}.log")
-        for module, before, after, goal in controls:
-            if len(sys.argv) > 3 and not goal.startswith(tuple(sys.argv[3:])):
-                continue
+        for module, before, after, goal in controls[name]:
             source = path / "src" / module
             original = source.read_text()
             if original.count(before) != 1:
@@ -69,4 +74,10 @@ def test(out):
 
 
 if __name__ == "__main__":
-    test(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--mutations", action="store_true", help="skip artifact deletion tests")
+    parser.add_argument("--library", choices=controls)
+    args = parser.parse_args()
+    for name in ([args.library] if args.library else controls):
+        test(args.out.resolve() / name, name, args.mutations)

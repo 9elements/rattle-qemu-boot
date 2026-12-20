@@ -44,6 +44,12 @@ def generate():
     starts[0] = 0
     for (_, name, note), start, end in zip(groups, starts, starts[1:] + [len(library)]):
         rows.append((name, [count(library[start:end].splitlines()), 0, 0], note))
+    io = (inner / "io/src/lib.rt").read_text()
+    cut = io.index("#[total]\nfn allocate(")
+    rows.append(("VirtIO plan", [count(io[:cut].splitlines()), 0, 0],
+                 "size, capacity, descriptor fields, completion, cooperative DMA"))
+    rows.append(("PCI resources", [count(io[cut:].splitlines()), 0, 0],
+                 "allocation bounds and ordering, trusted BAR probes and writes"))
     row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, dispatch")
     row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, PCI")
     row("Reset and paging", ["reset.S", "rom.ld"], 2, "reset state, ROM, scratch RAM, CPU features")

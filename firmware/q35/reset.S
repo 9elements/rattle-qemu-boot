@@ -105,6 +105,14 @@ long_mode:
 #ifdef CONTROL
     mov $'A', %al
 #else
+#ifdef LINUX_BOOT
+    call fw_cfg
+#endif
+    call stage
+    jmp result
+
+stage:
+    # Each call gets fresh objects, BSS and relocations.
     # Manifest has an entry address and three (source, destination, file, memory) records.
     lea manifest+4(%rip), %rbx
     mov $3, %ebp
@@ -120,11 +128,8 @@ load:
     add $16, %rbx
     dec %ebp
     jnz load
-#ifdef LINUX_BOOT
-    call fw_cfg
-#endif
     mov manifest(%rip), %eax
-    call *%rax
+    jmp *%rax
 #endif
 result:
     outb %al, $0xe9

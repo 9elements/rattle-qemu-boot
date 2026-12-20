@@ -6,6 +6,10 @@ checked(
     libraries = [
         "//library/core",
         "//firmware/q35/ranges:q35_ranges",
+        "//firmware/q35/io:q35_io",
     ],
-    sources = ["//firmware/q35/ranges:q35_ranges_files"],
+    sources = [
+        "//firmware/q35/ranges:q35_ranges_files",
+        "//firmware/q35/io:q35_io_files",
+    ],
 )

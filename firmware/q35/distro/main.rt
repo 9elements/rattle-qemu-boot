@@ -3,37 +3,32 @@
 
 use core::slice;
 use q35_ranges::{
-    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, link, matches, memory_map, publish, put,
+    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, link, matches, memory_map, publish, put, qword,
     smbios as prepare_smbios, word,
 };
 
-fn pci(inventory: &[u8]) -> bool {
-    let count = dword(inventory, 0) as usize;
-    if count > 256 || count * 12 + 4 > inventory.len() {
-        return false;
-    }
-    let mut disk = false;
-    let mut nic = false;
-    let mut host = false;
-    let mut lpc = false;
-    let mut i = 0;
-    while i < count {
-        let pos = 4 + 12 * i;
-        let devfn = dword(inventory, pos);
-        let id = dword(inventory, pos + 4);
-        let class = dword(inventory, pos + 8) >> 16;
-        if id == 0x10411af4 && class == 0x0200 && devfn == 16 {
-            nic = true;
-        } else if id == 0x10421af4 && class == 0x0100 && devfn == 8 {
-            disk = true;
-        } else if id == 0x29c08086 && devfn == 0 {
-            host = true;
-        } else if id == 0x29188086 && devfn == 0xf8 {
-            lpc = true;
+// The adapter calls only between requests. The mailbox never overlaps DMA buffers.
+fn service(mail: &mut [u8]) -> u8 {
+    let code = dword(mail, 0);
+    if code == 1 {
+        unsafe {
+            let pin = slice::from_raw_parts(0x8080 as *const u8, 44);
+            return q35_io::request(
+                slice::from_raw_parts_mut(0x50000 as *mut u32, 196),
+                dword(pin, 8), qword(pin, 0), qword(mail, 4), dword(mail, 12) as usize,
+                dword(mail, 16), dword(mail, 20), mail[24],
+            );
         }
-        i += 1;
     }
-    host && lpc && disk && nic
+    if code == 2 || code == 3 {
+        let (base, end) = q35_io::bar(dword(mail, 8), dword(mail, 4), code == 3);
+        if base != 0 {
+            put(mail, 12, base);
+            put(mail, 16, end);
+            return 1;
+        }
+    }
+    0
 }
 
 fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
@@ -52,7 +47,7 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
         return false;
     }
     unsafe {
-        if !pci(slice::from_raw_parts(0x30000 as *const u8, 4096)) {
+        if !q35_io::pci(slice::from_raw_parts(0x30000 as *const u32, 1024)) {
             return false;
         }
         let anchor = slice::from_raw_parts_mut(0xf0100 as *mut u8, 24);
@@ -75,6 +70,10 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
 
 fn main() -> u8 {
     unsafe {
+        let mail = slice::from_raw_parts_mut(0x8050 as *mut u8, 28);
+        if dword(mail, 0) != 0 {
+            return service(mail);
+        }
         let info = slice::from_raw_parts(0x8010 as *const u8, 12);
         let pin = slice::from_raw_parts(0x8080 as *const u8, 44);
         let size = dword(pin, 8) as usize;
