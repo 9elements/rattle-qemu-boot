@@ -1,6 +1,6 @@
 # Rattle on QEMU Q35
 
-For a 32 GiB Fedora Server guest with SMP, PCI, ACPI and persistent VirtIO storage,
+For a 32 GiB Fedora Server guest with SMP, PCI, ACPI, VirtIO disk boot and networking,
 see [distribution boot and FWTS](distro/README.md).
 
 For the 256 MiB BusyBox shell, run `./firmware/q35/linux/run.sh shell`.

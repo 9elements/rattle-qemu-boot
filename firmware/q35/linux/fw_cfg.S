@@ -58,13 +58,16 @@ fw_cfg:
     mov %eax, %ecx
     rep insb
 
+#ifndef DISTRO
     fetch config_name, 0x11000, 4096, 0
+#endif
     fetch map_name, 0x10000, 2560, 4
-    fetch kernel_name, 0x08000000, 0x04000000, 8
 #ifdef DISTRO
     movl $0, INFO+12
     call tables
+    call disk
 #else
+    fetch kernel_name, 0x08000000, 0x04000000, 8
     fetch initrd_name, 0x0c000000, 0x03000000, 12
 #endif
     ret
@@ -122,14 +125,18 @@ fw_error:
     mov $0x21, %al
     jmp exit
 
+#ifndef DISTRO
 config_name: .asciz "opt/rattle/boot"
 config_name_end:
+#endif
 map_name: .asciz "etc/e820"
 map_name_end:
+#ifndef DISTRO
 kernel_name: .asciz "opt/rattle/kernel"
 kernel_name_end:
 initrd_name: .asciz "opt/rattle/initrd"
 initrd_name_end:
+#endif
 
 enter_linux:
     # Route legacy PIT and serial interrupts to the boot CPU through LINT0.
@@ -163,4 +170,5 @@ linux_gdt_ptr:
 
 #ifdef DISTRO
 #include "../distro/platform.S"
+#include "../distro/block.S"
 #endif

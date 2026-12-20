@@ -1,0 +1,20 @@
+diff --git a/src/acpica/source/components/parser/psargs.c b/src/acpica/source/components/parser/psargs.c
+index e9dadf4..78aa0ad 100644
+--- a/src/acpica/source/components/parser/psargs.c
++++ b/src/acpica/source/components/parser/psargs.c
+@@ -1143,8 +1143,15 @@ AcpiPsGetNextArg (
+
+             /* Fill in bytelist data */
+
++            if (ParserState->PkgEnd > ParserState->AmlEnd)
++            {
++                AcpiPsFreeOp (Arg);
++                return_ACPI_STATUS (AE_AML_BAD_RESOURCE_LENGTH);
++            }
++
+             Arg->Common.Value.Size = (UINT32)
+                 ACPI_PTR_DIFF (ParserState->PkgEnd, ParserState->Aml);
++            Arg->Named.Length = Arg->Common.Value.Size;
+             Arg->Named.Data = ParserState->Aml;
+
+             /* Skip to End of byte data */

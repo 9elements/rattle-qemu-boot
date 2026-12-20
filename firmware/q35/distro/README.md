@@ -3,89 +3,120 @@
 From the repository root with the [Rattle compiler](../README.md#toolchain) built, run
 
 ```bash
-./firmware/q35/distro/run.sh
+./firmware/q35/distro/run.sh diagnose
 ```
 
-This builds the BIOS, prepares a Fedora 44 Server installation if absent, then tests
-the firmware with no disk and with two cold boots of a private disk copy.
-The default VM has **32 GiB RAM, four vCPUs and a 16 GiB ext4 disk**.
+This tests the normal ROM with the stock Linux memory policy, then boots a
+separate diagnostic ROM with relaxed guest MMIO checks. The final status is
+the diagnostic result. A strict FWTS failure is printed and recorded separately.
+Only the exact MCFG denial below permits continuing to the diagnostic boot.
 
 | Command | Use |
 |---|---|
-| `./firmware/q35/distro/run.sh shell` | Persistent serial root console. Run `systemctl poweroff` to stop |
+| `./firmware/q35/distro/run.sh test` | Normal boot and strict FWTS. Returns the strict FWTS exit status, currently **1** on Fedora 44 |
+| `./firmware/q35/distro/run.sh shell` | Persistent serial root console with isolated networking. Run `systemctl poweroff` to stop |
+| `NETWORK=nat ./firmware/q35/distro/run.sh shell` | Opt into user-mode outbound networking, no forwarded host ports |
 | `CPUS=8 RAM_GIB=32 ./firmware/q35/distro/run.sh shell` | One socket, eight cores |
-| `./firmware/q35/distro/run.sh fwts-shell` | Serial console with the FWTS test kernel command line |
-| `./firmware/q35/distro/run.sh test /path/to/empty-directory` | Build and test a fresh installation |
+| `./firmware/q35/distro/run.sh diagnose /path/to/empty-directory` | Fresh installation and both FWTS profiles |
 
-## Host and disk
+## Build and storage
 
-* Use x86-64 Fedora 44, AVX2, KVM access, QEMU 10.2.2, GCC, GNU binutils,
-  Python 3, util-linux and e2fsprogs. Allow at least 32 GiB of available host RAM
-  to exercise the full guest. The runner accepts 2–8 CPUs and RAM sizes of
-  4, 8, 16, 32, 64 or 128 GiB. The 32 GiB configuration was tested with four and eight CPUs.
-* First creation uses DNF5, Fedora release and updates repositories, network access
-  and `sudo -n` for the temporary install root and filesystem builder. The image
-  uses the current Fedora 44 packages. Exact versions are in `packages.txt`.
-  After creation, building the ROM and running the guest need neither sudo nor network.
-* The default directory is `../rattle-q35-artifacts/distro/run` relative to the repo
-  root. Keep `vmlinuz` and `root.ext4` together. The kernel comes from this same
-  installation and needs built-in VirtIO PCI, block and ext4 drivers. The ROM reads
-  it through fw_cfg on every boot. Installing another kernel inside the guest
-  does not update the external copy.
-* The console grants root on ttyS0 automatically. The guest has no NIC, shared
-  filesystem or SSH server. Use it only as a private test VM. Changes in `shell`
-  persist. The tests use a sparse copy, retain logs under `check.*` and discard
-  the test disk after success. Each directory supports one running VM at a time.
+* Use x86-64 Fedora 44 with AVX2, KVM, QEMU 10.2.2, GCC, GNU binutils,
+  Python 3, util-linux and e2fsprogs. Default guest size is 32 GiB with four
+  vCPUs. Allow sufficient free host memory for the guest workload.
+* First creation needs DNF5, Fedora 44 release and updates repositories and
+  `sudo -n` for the temporary install root. The command creates a 16 GiB sparse
+  ext4 disk in `../rattle-q35-artifacts/disk/run`. Exact RPMs are in `packages.txt`.
+  The guest needs built-in VirtIO PCI, block and ext4 drivers. The NIC uses
+  the distribution's virtio_net module.
+* Test preparation builds the FWTS decoder once as an ordinary user. Install
+  Git, make, autoconf, automake, libtool, flex, bison, m4, pkgconf-pkg-config
+  and glib2-devel. GitHub access is needed for the pinned FWTS source.
+  Subsequent boots use the cache. Interactive boots need no decoder.
+* [Provisioning](pin.py) records the first sector, exact byte count and SHA-256
+  of the trusted kernel in a 44-byte `kernel.pin`. It checks that `/boot/vmlinuz`
+  is contiguous and that reading those disk blocks matches the reference from
+  the kernel RPM. Keep the pin with the trusted build inputs. Boot and ROM
+  rebuilds require no external vmlinuz. New or moved kernels require explicit
+  reprovisioning from a trusted image. Build a new directory and retain the old
+  ROM and disk as a pair for rollback.
+* The console grants root on ttyS0. Only use trusted host and guest inputs.
+  Interactive changes persist. Tests use a private copy and place results in
+  `check.*`. Avoid running multiple VMs against one directory.
 
-## Firmware
+## Reset to userspace
 
-[reset.S](../reset.S) starts at the CPU reset vector. The BIOS uses
-[QEMU fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html), a version 2
-[boot record](../linux/README.md#reset-to-userspace) with zero initramfs length
-and the [Linux 64-bit entry protocol](https://docs.kernel.org/arch/x86/boot.html).
-There is no intermediate BIOS, bootloader or QEMU `-kernel` shortcut.
+[reset.S](../reset.S) enters long mode and starts the Q35 loader from the custom
+BIOS. QEMU supplies platform metadata through [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html).
+The ROM owns the command line. The QEMU command has no `-kernel`, `-initrd` or
+custom `-fw_cfg` argument.
 
 | Component | Contract |
 |---|---|
-| [Chipset and PCI](platform.S) | Enable Q35 ECAM at `0xb0000000`, ICH9 PM I/O at `0x600`, SCI and IRQ routing. Enumerate bus 0 and assign endpoint BARs within `0xc0000000..0xf0000000` and I/O `0xc000..0x10000`. Rattle checks the inventory for the host, LPC and modern VirtIO block controller |
-| Memory | Validate two RAM extents from E820, 2 GiB below the PCI hole and the remainder above 4 GiB. Reserve the EBDA, ECAM, chipset ranges, ACPI NVS and SMBIOS. The firmware touches low RAM only |
-| SMP | Start APs through a trampoline at `0x60000`. Program matching MTRRs on all CPUs, wait for the APs and park them until Linux sends INIT/SIPI. Check the enabled MADT processor count against fw_cfg |
-| [ACPI and SMBIOS](main.rt) | Apply the [QEMU table loader](https://github.com/qemu/qemu/blob/v10.2.2/hw/acpi/bios-linker-loader.c) relocations and checksums. Publish RSDP v2, RSDT, XSDT, FADT 6.6, MADT, DSDT, MCFG and SMBIOS 3. The Q35 RTC uses IRQ8. The guest uses kvm-clock with HPET, SMM, S3 and S4 disabled |
-| Storage | Linux binds virtio-pci and virtio-blk, mounts `/dev/vda` read-write and starts systemd from the disk. Firmware supplies the kernel separately. The prototype supports a single root bus and no PCI bridges |
+| [PCI](platform.S) | Enable ECAM at `0xb0000000`, compare the first 16 host-bridge configuration bytes with CF8/CFC, enumerate bus 0 and assign BARs. Require Q35, ICH9, VirtIO block at 00:01.0 and Ethernet at 00:02.0. No downstream bridges |
+| [Disk](block.S) | Require QEMU's modern [VirtIO PCI layout](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html), negotiate VERSION_1, check capacity, poll one split-ring read at a time with finite waits, check completion length and status, reset the device and disable bus mastering |
+| [Kernel](main.rt) | Bound staging to 64 MiB from 128 MiB. Check the [SHA-256](sha256.rt) of the exact file bytes against the ROM pin before [bzImage validation and handoff](../linux/main.rt). Linux mounts `/dev/vda` read-write without an initramfs |
+| Memory | Two validated RAM extents, 2 GiB below the PCI hole and the remainder above 4 GiB. Reserve EBDA, ECAM, chipset ranges, ACPI NVS and SMBIOS |
+| SMP | Start APs at `0x60000`, program matching MTRRs and park APs until Linux INIT/SIPI. Compare the enabled MADT processor count with fw_cfg |
+| ACPI | Link QEMU's tables, require an HPET at `0xfed00000`, publish RSDP v2, RSDT, XSDT, FADT 6.6, MADT, DSDT, MCFG and SMBIOS 3. SMM, S3 and S4 disabled. Linux may select kvm-clock with HPET present |
+| Network | VirtIO Ethernet, `10.0.2.15/24`, gateway `10.0.2.2`, DNS `10.0.2.3`. QEMU user-mode networking with `restrict=on` for all tests. The test guest pings the gateway and reads a new challenge from QEMU's built-in TFTP server |
 
-## Acceptance and evidence
+## Firmware Test Suite
 
-1. A boot without the VirtIO disk must return `M` on debugcon and exit 65.
-2. On the normal kernel command line, verify systemd, memory, CPU count, PCI IDs,
-   ACPI and the mounted block device. Check 64 MiB with direct `fio` I/O and CRC32C,
-   run `stress-ng` on every CPU and verify one byte per 4 KiB page over 5 GiB at
-   the default size. Save a unique marker and request ACPI S5.
-3. Reboot the same test disk, verify the marker and run the complete noninteractive
-   [Firmware Test Suite](https://manpages.ubuntu.com/manpages/noble/man1/fwts.1.html)
-   batch. Only FWTS boots add `iomem=relaxed` inside the isolated VM so the root
-   test process can compare PCI ECAM via /dev/mem with sysfs. Normal boots and the
-   host retain their normal access restrictions. No tests are filtered.
-4. Require the guest and QEMU to exit zero, ACPI poweroff on both boots, a passing
-   FWTS exit status and summary, positive results for the required firmware tests,
-   and a clean read-only `e2fsck`. Check `normal/serial.log`, `fwts/serial.log`,
-   `fwts/results.log`, `results.log` and `e2fsck.log` in the printed test directory.
+Each test first checks the hash implementation against Python hashlib, then
+expects missing storage, one changed kernel byte and a short disk to exit 65
+with debug bytes `M`, `K` and `D`. The normal boot checks systemd, PCI, SMP, RAM,
+networking, 64 MiB of direct fio I/O with CRC32C, five seconds of stress-ng
+and one byte per 4 KiB page over 5 GiB. Cold boots check a unique persistent
+file. Every successful boot must power off via ACPI S5. The host checks ext4
+with read-only e2fsck.
+
+**HPET.** FWTS 26.07.00's bundled ACPICA [byte-list parser](https://github.com/fwts/fwts/blob/V26.07.00/src/acpica/source/components/parser/psargs.c)
+leaves the actual length unset. Its [resource disassembler](https://github.com/fwts/fwts/blob/V26.07.00/src/acpica/source/components/disassembler/dmresrc.c)
+then rejects the resource template. Standalone iASL correctly disassembles
+the same AML. The [parser patch](fwts-iasl.patch) bounds the package against
+the end of the AML and records the measured byte count. The existing length
+checks and all FWTS tests remain intact. [decoder.sh](decoder.sh) builds only
+libfwtsiasl from commit `b7c224c5c9950a7080a8023e8fb45abde2fdaa54`. The guest
+verifies the library hash and selects it for a single process. This local fix
+has no upstream approval. The persistent guest keeps the original packages.
+
+**MCFG.** The [FWTS comparison](https://github.com/fwts/fwts/blob/V26.07.00/src/acpi/mcfg/mcfg.c)
+requires a direct /dev/mem mapping. Linux [marks ECAM busy](https://github.com/torvalds/linux/blob/v7.3/arch/x86/pci/mmconfig-shared.c)
+and Fedora enables [CONFIG_IO_STRICT_DEVMEM](https://github.com/torvalds/linux/blob/v7.3/kernel/resource.c).
+The map is reserved, the PCI config paths agree in firmware and Linux enumerates
+the devices. Firmware cannot grant this userspace mapping under the guest kernel
+policy. The optional diagnostic ROM adds `iomem=relaxed` only to its own guest.
+The default ROM has no such command-line option.
+
+All reports come from `fwts --batch --force-clean` without test filters. See
+`strict/stock.log`, `strict/results.log`, `diagnostic/results.log`, each
+`serial.log`, `fwts.status` and `e2fsck.log` in the printed test directory.
+The stock report preserves the distribution decoder warning.
 
 ## Results on 20 December 2026
 
 Fedora Server 44, kernel `7.3.9-200.fc44.x86_64`, systemd 259.10, FWTS 26.07.00,
-fio 3.40 and stress-ng 0.22.02. QEMU 10.2.2 with KVM and four vCPUs.
+QEMU 10.2.2 KVM on AMD, 32 GiB with 4 vCPUs. The same normal ROM also reached
+systemd with 8 online vCPUs. Both used the isolated NIC. The disk was provisioned
+from a copy of the previous Fedora installation with the new service and DNS
+settings. Fresh DNF installation and external NAT traffic remain untested.
 
-| Measurement | Result |
+| Artifact | SHA-256 |
 |---|---|
-| ROM | 196,608 bytes, SHA-256 `2d635fc679c6aeaf555873c9323e7661208c68b3b30346bfb77e4969ba325708` |
-| Kernel | SHA-256 `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
-| FWTS batch | Exit 0, 391 passed, 0 failed, 0 warnings, 10 aborted, 477 skipped, 11 informational |
-| Aborted checks | CPU frequency scaling (7), TPM event log (2), UEFI boot path (1). The VM exposes none of these interfaces |
-| MADT, FADT, MTRR, MCFG, wakealarm | 50, 31, 4, 2 and 6 passes respectively |
+| Normal BIOS, 196608 bytes | `c90b23965e065a9f6f7ed5cd81b42fc30e6454bfeca6f57d757e3516b4f59d91` |
+| Diagnostic BIOS, 196608 bytes | `392948c46ad97027d5c23f0fb6d25c2c20339614e43f425a2b3e177d77ef57e7` |
+| Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
-This result covers the specified KVM platform. With a virtual HPET enabled, FWTS
-26.07 reported an HPET resource parsing warning and exited 1. The default machine
-omits that device. The guest uses a conventional serial root console and an
-unproved Rattle build. The host, firmware inputs and guest kernel are trusted.
-No secure boot, physical hardware, sleep/resume or interactive FWTS certification
-is claimed.
+The kernel pin protects the selected file under a trusted ROM, host and DMA
+model. It does not authenticate the root filesystem, modules, userspace,
+firmware updates or rollback state. No firmware correctness proof is claimed.
+
+| Unfiltered batch | Pass | Fail | Abort | Warn | Skip | Info | Exit |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Strict, Fedora RPM | 378 | 1 | 10 | 1 | 480 | 11 | 1 |
+| Strict, corrected decoder | 379 | 1 | 10 | 0 | 480 | 11 | 1 |
+| Diagnostic, corrected decoder | 380 | 0 | 10 | 0 | 480 | 11 | 0 |
+
+All ten aborts concern absent CPU frequency scaling, TPM and UEFI interfaces.
+The corrected decoder passed all five HPET checks under both policies.

@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 [Unit]
-Description=Rattle offline test console
+Description=Rattle serial test console
 After=systemd-user-sessions.service
 Conflicts=serial-getty@ttyS0.service
 
 [Service]
 Type=idle
 Environment=TERM=dumb HOME=/root USER=root
+ExecStartPre=/usr/bin/modprobe virtio_net
+ExecStartPre=/usr/bin/ip link set eth0 up
+ExecStartPre=/usr/bin/ip address replace 10.0.2.15/24 dev eth0
+ExecStartPre=/usr/bin/ip route replace default via 10.0.2.2
 ExecStart=/bin/bash -l
 StandardInput=tty
 StandardOutput=tty

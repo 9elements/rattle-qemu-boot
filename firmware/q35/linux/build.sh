@@ -11,8 +11,9 @@ flags=()
 if [[ ${2:-} == distro ]]; then
     dist=$src/../distro
     inputs=("linux=$src/main.rt,core" "boot=$dist/main.rt,core,linux")
-    flags=(-DDISTRO)
-    sha256sum "$dist"/{main.rt,platform.S}
+    flags=(-DDISTRO "-Wa,-I$out")
+    [[ $(stat -c %s "$out/kernel.pin") == 44 ]] || { echo "Invalid kernel.pin" >&2; exit 1; }
+    sha256sum "$dist"/{main.rt,sha256.rt,platform.S,block.S} "$out/kernel.pin"
 fi
 compiler=$(realpath "${RATTLE:-build/rattle}")
 sha256sum "$compiler" "$src"/{main.rt,fw_cfg.S} "$src"/../{reset.S,rom.ld,pack.py}
@@ -31,6 +32,13 @@ if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"
 fi
 grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
 cd "$src/.."
+if [[ ${3:-} == diagnose ]]; then
+    gcc -c -DLINUX_BOOT -DDIAGNOSTIC "${flags[@]}" reset.S -o "$out/diagnostic.o"
+    ld -T rom.ld -o "$out/diagnostic.elf" "$out/diagnostic.o"
+    objcopy -O binary --gap-fill 0xff "$out/diagnostic.elf" "$out/diagnostic.bin"
+    python3 pack.py --linux "$out/diagnostic.bin" "$out/diagnostic.rom" --elf "$out/boot.elf"
+    sha256sum "$out/diagnostic.rom"
+fi
 gcc -c -DLINUX_BOOT "${flags[@]}" reset.S -o "$out/loader.o"
 ld -T rom.ld -o "$out/loader.elf" "$out/loader.o"
 objcopy -O binary --gap-fill 0xff "$out/loader.elf" "$out/loader.bin"

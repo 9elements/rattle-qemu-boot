@@ -15,6 +15,19 @@ chipset:
     mov $0xb0000000, %esi
     cmpl $0x29c08086, (%rsi)
     jne fw_error
+    # Compare the first 16 bytes via both PCI configuration paths before Linux claims ECAM.
+    xor %ecx, %ecx
+1:
+    mov $0xcf8, %dx
+    lea -0x80000000(%rcx), %eax
+    outl %eax, %dx
+    mov $0xcfc, %dx
+    inl %dx, %eax
+    cmp %eax, (%rsi,%rcx)
+    jne fw_error
+    add $4, %ecx
+    cmp $16, %ecx
+    jb 1b
     movb $0x30, 0x90(%rsi)        # F-segment RAM for the firmware entry points
     lea 0xf8000(%rsi), %rdi
     cmpl $0x29188086, (%rdi)

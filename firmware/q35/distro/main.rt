@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #![targets("x86_64-linux")]
 
+mod sha256;
+
 use core::slice;
 use linux::{dword, put, qword, region, word, write};
 
@@ -69,6 +71,7 @@ fn pci(inventory: &[u8]) -> bool {
         return false;
     }
     let mut disk = false;
+    let mut nic = false;
     let mut host = false;
     let mut lpc = false;
     let mut i = 0;
@@ -77,7 +80,9 @@ fn pci(inventory: &[u8]) -> bool {
         let devfn = dword(inventory, pos);
         let id = dword(inventory, pos + 4);
         let class = dword(inventory, pos + 8) >> 16;
-        if id == 0x10421af4 && class == 0x0100 {
+        if id == 0x10411af4 && class == 0x0200 && devfn == 16 {
+            nic = true;
+        } else if id == 0x10421af4 && class == 0x0100 && devfn == 8 {
             disk = true;
         } else if id == 0x29c08086 && devfn == 0 {
             host = true;
@@ -86,7 +91,7 @@ fn pci(inventory: &[u8]) -> bool {
         }
         i += 1;
     }
-    host && lpc && disk
+    host && lpc && disk && nic
 }
 
 fn checksum(data: &mut [u8], at: usize, start: usize, len: usize) -> bool {
@@ -260,6 +265,7 @@ fn publish(tables: &mut [u8], rsdp: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8],
     let mut fixed = false;
     let mut apic = false;
     let mut ecam = false;
+    let mut hpet = false;
     while off < len {
         let address = dword(tables, root + off) as usize;
         if address < TABLES || address > TABLES + root - 36 {
@@ -281,6 +287,11 @@ fn publish(tables: &mut [u8], rsdp: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8],
                 return false;
             }
             apic = true;
+        } else if &tables[start..start + 4] == b"HPET" {
+            if hpet || size != 56 || tables[start + 40] != 0 || qword(tables, start + 44) != 0xfed00000 {
+                return false;
+            }
+            hpet = true;
         } else if &tables[start..start + 4] == b"MCFG" {
             ecam = size == 60 && qword(tables, start + 44) == 0xb0000000
                 && dword(tables, start + 52) == 0xff000000;
@@ -292,7 +303,7 @@ fn publish(tables: &mut [u8], rsdp: &mut [u8], fadt: &mut [u8], xsdt: &mut [u8],
     put(rsdp, 20, 36);
     write(rsdp, 24, &(XSDT as u64).to_le_bytes());
     put(rsdp, 32, 0);
-    fixed && apic && ecam && checksum(tables, root + 9, root, len)
+    fixed && apic && ecam && hpet && checksum(tables, root + 9, root, len)
         && checksum(xsdt, 9, 0, extended) && checksum(rsdp, 8, 0, 20) && checksum(rsdp, 32, 0, 36)
 }
 
@@ -342,5 +353,16 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
 }
 
 fn main() -> u8 {
-    linux::boot(2, platform)
+    unsafe {
+        let info = slice::from_raw_parts(0x8010 as *const u8, 12);
+        let pin = slice::from_raw_parts(0x8080 as *const u8, 44);
+        let size = dword(pin, 8) as usize;
+        if size < 4096 || size > 0x04000000 || size != dword(info, 8) as usize {
+            return b'D';
+        }
+        if !sha256::matches(slice::from_raw_parts(0x08000000 as *const u8, size), &pin[12..]) {
+            return b'K';
+        }
+    }
+    linux::boot(3, platform)
 }
