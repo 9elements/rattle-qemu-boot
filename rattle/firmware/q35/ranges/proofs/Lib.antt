@@ -1,3 +1,16 @@
 -- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
 
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Text.Pattern use same_bytes
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_same
+from Rattle.q35_ranges.crate.needs use small_map-returns-goal, memory_map-returns-goal
+
+pub ruleset default_tactic = (auto, at_set_same, same_bytes)
+
+pub small_map-returns {𝓁} : small_map-returns-goal {𝓁}
+small_map-returns known _ = (known.loop-pos.count, grind (auto, at_set_same), grind auto, grind auto)
+
+pub memory_map-returns {𝓁} : memory_map-returns-goal {𝓁}
+memory_map-returns known _ = (known.if-not-placed-2.count, grind (auto, at_set_same), grind auto, grind auto)

@@ -11,6 +11,11 @@ import tempfile
 root = Path(__file__).resolve().parents[2] / "rattle"
 package = Path("firmware/q35/ranges")
 controls = [
+    ("lib.rt", "let mut count = 7;", "let mut count = 6;", "memory_map-loop-pos-init-goal"),
+    ("lib.rt", "length <= 0x200", "length < 0x200", "setup-returns-clause-payload-goal"),
+    ("lib.rt", "page.fill(0);", "page.fill(1);", "clear_page-returns-goal"),
+    ("lib.rt", "chain.fill(0);", "chain.fill(1);", "clear_chain-returns-goal"),
+    ("lib.rt", "computed == expected", "computed != expected", "equal_digest-returns-goal"),
     ("lib.rt", "&& at < start + len", "&& at <= start + len", "checksum_slot-returns-goal"),
     ("lib.rt", "width == 4 || width == 8", "width == 4 || width == 9", "relocation-returns-goal"),
     ("lib.rt", "(rom / 65536 - 1) as u8", "(rom / 65536) as u8", "smbios_size-returns-goal"),
@@ -51,6 +56,8 @@ def test(out):
             build(target, out / f"stale-{ext}.log", True, "not up-to-date")
             build(target, out / f"rebuild-{ext}.log")
         for module, before, after, goal in controls:
+            if len(sys.argv) > 3 and not goal.startswith(tuple(sys.argv[3:])):
+                continue
             source = path / "src" / module
             original = source.read_text()
             if original.count(before) != 1:

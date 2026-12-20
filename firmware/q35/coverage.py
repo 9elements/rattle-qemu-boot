@@ -33,14 +33,19 @@ def generate():
         ("pub fn smbios(", "SMBIOS anchor and type 0", "size field proved, remaining records opaque"),
         ("pub fn word(", "Byte access", "caller bounds, endian and copy semantics"),
         ("fn patch(", "ACPI linking and publication", "termination, bounds, graph and AML semantics open"),
+        ("fn region(", "E820", "successful entry count and page bounds, ownership open"),
+        ("pub const CMDLINE:", "Boot parameters", "command length and initrd profile"),
+        ("pub fn clear_page(", "Zero page", "4096 zero bytes and setup chain clearing"),
+        ("pub fn setup(", "bzImage", "entry coverage and copy bounds, protocol semantics open"),
+        ("const K:", "SHA-256", "access bounds and termination, algorithm equivalence open"),
+        ("pub fn equal_digest(", "Digest check", "exact 32-byte comparison, trusted pin and DMA"),
     ]
-    starts = [library.rindex("#[total]", 0, library.index(key)) for key, _, _ in groups]
+    starts = [library.index(key) if key.startswith(("const ", "pub const ")) else library.rindex("#[total]", 0, library.index(key)) for key, _, _ in groups]
     starts[0] = 0
     for (_, name, note), start, end in zip(groups, starts, starts[1:] + [len(library)]):
         rows.append((name, [count(library[start:end].splitlines()), 0, 0], note))
-    row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, header and E820 checks")
-    row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, E820, PCI")
-    row("Kernel digest", ["distro/sha256.rt"], 1, "SHA-256 implementation and trusted pin")
+    row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, dispatch")
+    row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, PCI")
     row("Reset and paging", ["reset.S", "rom.ld"], 2, "reset state, ROM, scratch RAM, CPU features")
     row("Input and handoff", ["linux/fw_cfg.S"], 2, "fw_cfg, DMA, CPU state and Linux ABI")
     row("Chipset, PCI and SMP", ["distro/platform.S"], 2, "Q35 devices, APIC, AP startup and parking")

@@ -10,9 +10,14 @@
 | SMBIOS anchor and type 0 | 18 | 0 | 0 | size field proved, remaining records opaque |
 | Byte access | 37 | 0 | 0 | caller bounds, endian and copy semantics |
 | ACPI linking and publication | 214 | 0 | 0 | termination, bounds, graph and AML semantics open |
-| Linux parameters and copies | 0 | 0 | 126 | physical slices, nonaliasing, header and E820 checks |
-| Platform and tables | 0 | 0 | 133 | physical slices, DMA snapshots, E820, PCI |
-| Kernel digest | 0 | 98 | 0 | SHA-256 implementation and trusted pin |
+| E820 | 104 | 0 | 0 | successful entry count and page bounds, ownership open |
+| Boot parameters | 26 | 0 | 0 | command length and initrd profile |
+| Zero page | 14 | 0 | 0 | 4096 zero bytes and setup chain clearing |
+| bzImage | 36 | 0 | 0 | entry coverage and copy bounds, protocol semantics open |
+| SHA-256 | 53 | 0 | 0 | access bounds and termination, algorithm equivalence open |
+| Digest check | 43 | 0 | 0 | exact 32-byte comparison, trusted pin and DMA |
+| Linux parameters and copies | 0 | 0 | 53 | physical slices, nonaliasing, dispatch |
+| Platform and tables | 0 | 0 | 83 | physical slices, DMA snapshots, PCI |
 | Reset and paging | 0 | 0 | 166 | reset state, ROM, scratch RAM, CPU features |
 | Input and handoff | 0 | 0 | 159 | fw_cfg, DMA, CPU state and Linux ABI |
 | Chipset, PCI and SMP | 0 | 0 | 329 | Q35 devices, APIC, AP startup and parking |
@@ -20,7 +25,7 @@
 | Host image | 0 | 0 | 109 | ELF layout, extent and kernel provenance |
 | Build and evidence | 0 | 0 | 142 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 309 | 98 | 1418 | See boundaries below |
+| Total | 585 | 0 | 1295 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -51,6 +56,16 @@
   agreement and the resulting checksum sums remain open.
 * Mutations admit the first byte past the checksum range, allow nine-byte
   relocations, encode one extra ROM block or ignore a range offset.
+* Each successful E820 builder writes a count within the zero page limits
+  (3–128 or 8–128). Global ownership, sorting, completeness and preservation
+  through subsequent writes remain open. Clearing the page and the eight-byte
+  setup chain produces all zeroes. A successful bzImage result fits both the
+  source and the 112 MiB destination and covers the entry offset.
+* SHA-256 loops terminate within slice bounds. The comparator accepts exactly
+  equal 32-byte strings. Round, padding and serialization equivalence still
+  rely on review and differential tests. No claim about collision resistance.
+* Negative controls reduce the initial E820 count, accept a payload ending
+  at the entry offset, poison both clear operations or invert the comparison.
 
 ## Replay
 

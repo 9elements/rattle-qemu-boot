@@ -2,8 +2,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use length, ◌%◌, ◌-◌, ◌≡◌, ◌≤◌
-from Rattle.q35_ranges.crate.given use link-given, interrupts-given, publish-given
+from RattleGenerated.Prelude use ⊤, true, length, ◌%◌, ◌-◌, ◌≡◌, ◌≤◌
+from Rattle.q35_ranges.crate.given use matches-given, link-given, interrupts-given, publish-given, small_map-given, memory_map-given
 
 abbrev pub link {𝓁} : link-given {𝓁, _}
 link = record {
@@ -21,4 +21,29 @@ abbrev pub publish {𝓁} : publish-given {𝓁, _}
 publish = record {
   loop-off = λ now. 36 ≤ now.off × now.off % 4 ≡ 0;
   loop-off-measure = λ now. now.len - now.off;
+}
+
+
+abbrev pub small_map {𝓁} : small_map-given {𝓁, _}
+small_map = record {
+  loop-pos = λ now. now.pos % 20 ≡ 0 × 3 ≤ now.count × now.count ≤ 128;
+  loop-pos-measure = λ now. length now.map - now.pos;
+}
+
+abbrev pub memory_map {𝓁} : memory_map-given {𝓁, _}
+memory_map = record {
+  loop-pos = λ now. now.pos % 20 ≡ 0 × 7 ≤ now.count × now.count ≤ 128 × (now.placed ≡ true → 8 ≤ now.count);
+  loop-pos-measure = λ now. length now.map - now.pos;
+}
+
+abbrev pub matches {𝓁} : matches-given {𝓁, _}
+matches = record {
+  loop-data = λ now. now.pos ≤ length now.data.now;
+  loop-data-measure = λ now. length now.data - now.pos;
+  loop-i = λ _. ⊤;
+  loop-i-measure = λ now. now.i-end - now.i;
+  loop-i-2 = λ _. ⊤;
+  loop-i-2-measure = λ now. now.i-end - now.i;
+  loop-i-3 = λ _. ⊤;
+  loop-i-3-measure = λ now. now.i-end - now.i;
 }
