@@ -2,7 +2,7 @@
 #![targets("x86_64-linux")]
 
 #[total]
-fn four(xs: &[u8], i: usize) -> u32
+pub fn four(xs: &[u8], i: usize) -> u32
     requires { i + 4 ≤ length xs.now }
     ensures { result ≡ specs.four xs.now i }
 {
@@ -10,7 +10,7 @@ fn four(xs: &[u8], i: usize) -> u32
 }
 
 #[total]
-fn eight(xs: &[u8], i: usize) -> u64
+pub fn eight(xs: &[u8], i: usize) -> u64
     requires { i + 8 ≤ length xs.now }
     ensures { result ≡ specs.eight xs.now i }
 {

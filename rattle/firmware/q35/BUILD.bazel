@@ -9,6 +9,7 @@ checked(
         "//firmware/q35/io:q35_io",
         "//firmware/q35/launch:q35_launch",
         "//firmware/q35/memory:q35_memory",
+        "//firmware/q35/policy:q35_policy",
         "//firmware/q35/sha:q35_sha",
     ],
     sources = [
@@ -16,6 +17,7 @@ checked(
         "//firmware/q35/io:q35_io_files",
         "//firmware/q35/launch:q35_launch_files",
         "//firmware/q35/memory:q35_memory_files",
+        "//firmware/q35/policy:q35_policy_files",
         "//firmware/q35/sha:q35_sha_files",
     ],
 )

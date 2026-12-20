@@ -119,8 +119,8 @@ settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 196608 bytes | `1dd742415d0f13b26fbc4f83ab1d3df0de2e6f6868d2a90b2ae60c4eafe925e9` |
-| Diagnostic BIOS, 196608 bytes | `7d7f57a66a94a17e51c8ef45c068a5dce0e49ac687336e1d176f86f86585ef4a` |
+| Normal BIOS, 196608 bytes | `cd73480cb30837269e13b4925b9e065d751d2e67b476750d8309bd47c04299ee` |
+| Diagnostic BIOS, 196608 bytes | `f6bbce98417c2398299707c72ba64c558622aec5f42fa52db4413561258e66e3` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA

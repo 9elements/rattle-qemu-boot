@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+load("//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "q35_policy",
+    deps = [
+        "//firmware/q35/io:q35_io",
+        "//firmware/q35/launch:q35_launch",
+        "//firmware/q35/memory:q35_memory",
+        "//firmware/q35/ranges:q35_ranges",
+    ],
+)

@@ -87,11 +87,11 @@ The 131,072-byte BIOS is common to all tests except the two explicit NX mutation
 
 | Artifact | SHA-256 |
 |---|---|
-| BIOS | `d41384601f8ec5dcd401893e87368eee55da587147ed86efe039ac12217edebe` |
+| BIOS | `5ac15c480b53a644dfb4067b4f5ed943a13c50ae63412c4c45bb27bbecd1e33b` |
 | Debian bzImage | `ed8f0dbdbefe3994093937f5ee934818ae902b88cb0b6bc423811c10d55b87b0` |
 | BusyBox initramfs | `ba0cf63b77a4076b420caaf36beea0e47ce2cd57d4c29038185eb0c4653aeda6` |
 
-The probe trace shows a call to generated `boot::main` at `0x20f1f0`, the AL
+The probe trace shows a call to generated `boot::main` at `0x20f3a0`, the AL
 write at `0xffffe2e2`, the far return at `0xffffe8e9` and probe entry at `0x1000200`.
 
 QEMU experiment only. The firmware trusts the host, compiler, kernel and initramfs.

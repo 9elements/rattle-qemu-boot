@@ -31,6 +31,11 @@ profile's EBDA placement. Other kernel layouts need a new test.
 
 Each line is an assumed precondition and the permitted effect. The
 [checked libraries](COVERAGE.md) take slices and scalar values only.
+The [policy](../../rattle/firmware/q35/policy/src/lib.rt) checks the fields
+before variable-length borrows, reads back both BAR outputs, checks the
+combined platform result and returns a bounded copy interval and page count.
+The adapters still choose the service, select the platform callback and
+perform the copies. All callback and address bindings remain trusted.
 
 | Boundary | Caller obligations and effects |
 |---|---|

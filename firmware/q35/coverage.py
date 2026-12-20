@@ -11,6 +11,15 @@ repo = here.parents[1]
 inner = repo / "rattle/firmware/q35"
 table = here / "COVERAGE.md"
 rows = []
+by_kind = {}
+baseline = {
+    "Reset and handoff assembly": 307,
+    "Unsafe physical access and dispatch": 152,
+    "Device I/O and SMP assembly": 633,
+    "Q35 runtime": 30,
+    "CLI and code generation": 45,
+    "Build scripts, packer and linker script": 384,
+}
 
 
 def count(lines):
@@ -18,9 +27,19 @@ def count(lines):
         ("//", "/*", "# ", "#!", "-- ")) for line in lines)
 
 
-def row(name, files, status, assumptions):
-    size = sum(count((here / file).read_text().splitlines()) for file in files)
-    rows.append((name, [size if status == n else 0 for n in range(3)], assumptions))
+def trusted(kind, name, size, assumptions):
+    by_kind[kind] = by_kind.get(kind, 0) + size
+    rows.append((name, [0, 0, size], assumptions))
+
+
+def files(*paths):
+    return sum(count((here / path).read_text().splitlines()) for path in paths)
+
+
+def additions(directory):
+    diff = subprocess.check_output(["git", "diff", "-U0", "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+                                    "--", "rattle/compiler/" + directory], text=True, cwd=repo)
+    return count(s[1:] for s in diff.splitlines() if s.startswith("+") and not s.startswith("+++"))
 
 
 def contracts(library, groups):
@@ -79,24 +98,38 @@ def generate():
         ("const BASE:", "ACPI pointers and devices", "five root slots, FACS, DSDT, HPET, MCFG and WAET, trusted readback"),
         ("fn interrupts(", "ACPI graph", "reachable intervals disjoint, fixed QEMU layout and physical addresses"),
     ])
-    row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, dispatch")
-    row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, PCI")
-    row("Reset and paging", ["reset.S", "rom.ld"], 2, "reset state, ROM, scratch RAM, CPU features")
-    row("Input and handoff", ["linux/fw_cfg.S"], 2, "fw_cfg, DMA, CPU state and Linux ABI")
-    row("Chipset, PCI and SMP", ["distro/platform.S"], 2, "Q35 devices, APIC, AP startup and parking")
-    row("VirtIO disk", ["distro/block.S"], 2, "device ownership, descriptors, completion, reset")
-    row("Host image", ["pack.py", "distro/pin.py"], 2, "ELF layout, extent and kernel provenance")
-    row("Build and evidence", ["linux/build.sh", "checked.py", "launch.py", inner / "checked.bzl", inner / "BUILD.bazel"],
-        2, "Bazel graph, snapshots, cache and tool integrity")
-    changes = subprocess.check_output(["git", "diff", "-U0", "3237c1496bb7566637d2bacf51c67d8c984d4e56",
-                                       "--", "rattle/compiler"], text=True, cwd=repo)
-    additions = [s[1:] for s in changes.splitlines() if s.startswith("+") and not s.startswith("+++")]
-    rows.append(("Q35 compiler delta", [0, 0, count(additions)], "CLI, starter, fixups, stack, backend"))
+    contracts((inner / "policy/src/lib.rt").read_text(), [
+        ("pub fn sizes(", "Boot policy", "serialized lengths, payload, final map and execution window"),
+        ("pub fn pinned(", "Platform policy", "pin length, table limits and graph on success, trusted observations"),
+        ("pub fn resource(", "Service policy", "mailbox outputs and disk dispatch, actual transfers trusted"),
+    ])
+    assembly, physical, device, runtime, backend, build = baseline
+    trusted(physical, "Linux parameters and copies", files("linux/main.rt"), "physical slices, nonaliasing, dispatch")
+    trusted(physical, "Platform and tables", files("distro/main.rt"), "physical slices, DMA snapshots, PCI")
+    trusted(assembly, "Reset and paging", files("reset.S"), "reset state, ROM, scratch RAM, CPU features")
+    fw = (here / "linux/fw_cfg.S").read_text().splitlines()
+    split = fw.index("enter_linux:")
+    trusted(assembly, "Linux handoff", count(fw[split:]), "CPU state and Linux ABI")
+    trusted(device, "Input", count(fw[:split]), "fw_cfg and DMA")
+    trusted(device, "Chipset, PCI and SMP", files("distro/platform.S"), "Q35 devices, APIC, AP startup and parking")
+    trusted(device, "VirtIO disk", files("distro/block.S"), "device ownership, descriptors, completion, reset")
+    trusted(build, "Host image", files("pack.py", "distro/pin.py", "rom.ld"), "ELF layout, extent and kernel provenance")
+    trusted(build, "Build and evidence", files("linux/build.sh", "checked.py", "launch.py", inner / "checked.bzl",
+                                             inner / "BUILD.bazel"), "Bazel graph, snapshots, cache and tool integrity")
+    rt = additions("backend/runtime")
+    trusted(runtime, "Runtime delta", rt, "starter, fixups, stack")
+    trusted(backend, "Other compiler delta", additions("") - rt, "CLI, backend and link selection")
     total = [sum(numbers[n] for _, numbers, _ in rows) for n in range(3)]
     result = ["| Component | Proved | Tested only | Trusted | Remaining assumptions |",
               "|---|---:|---:|---:|---|"]
     for name, numbers, note in rows + [("Total", total, "See boundaries below")]:
         result.append(f"| {name} | {numbers[0]} | {numbers[1]} | {numbers[2]} | {note} |")
+    result.extend(["", "## Trusted lines by kind", "",
+                   "| Kind | 5f65c592d | Current | Change |", "|---|---:|---:|---:|"])
+    assert sum(baseline.values()) == 1551 and sum(by_kind.values()) == total[2]
+    for kind, old in list(baseline.items()) + [("Total", 1551)]:
+        now = total[2] if kind == "Total" else by_kind[kind]
+        result.append(f"| {kind} | {old} | {now} | {now - old:+d} |")
     return "\n".join(result)
 
 

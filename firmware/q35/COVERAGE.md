@@ -34,17 +34,54 @@
 | ACPI headers and CPUs | 36 | 0 | 0 | sums, signatures, lengths, all processor IDs and exact startup mask |
 | ACPI pointers and devices | 43 | 0 | 0 | five root slots, FACS, DSDT, HPET, MCFG and WAET, trusted readback |
 | ACPI graph | 28 | 0 | 0 | reachable intervals disjoint, fixed QEMU layout and physical addresses |
-| Linux parameters and copies | 0 | 0 | 76 | physical slices, nonaliasing, dispatch |
-| Platform and tables | 0 | 0 | 85 | physical slices, DMA snapshots, PCI |
-| Reset and paging | 0 | 0 | 264 | reset state, ROM, scratch RAM, CPU features |
-| Input and handoff | 0 | 0 | 186 | fw_cfg, DMA, CPU state and Linux ABI |
+| Boot policy | 40 | 0 | 0 | serialized lengths, payload, final map and execution window |
+| Platform policy | 46 | 0 | 0 | pin length, table limits and graph on success, trusted observations |
+| Service policy | 33 | 0 | 0 | mailbox outputs and disk dispatch, actual transfers trusted |
+| Linux parameters and copies | 0 | 0 | 46 | physical slices, nonaliasing, dispatch |
+| Platform and tables | 0 | 0 | 44 | physical slices, DMA snapshots, PCI |
+| Reset and paging | 0 | 0 | 249 | reset state, ROM, scratch RAM, CPU features |
+| Linux handoff | 0 | 0 | 58 | CPU state and Linux ABI |
+| Input | 0 | 0 | 128 | fw_cfg and DMA |
 | Chipset, PCI and SMP | 0 | 0 | 365 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
-| Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
-| Build and evidence | 0 | 0 | 260 | Bazel graph, snapshots, cache and tool integrity |
-| Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 1309 | 0 | 1579 | See boundaries below |
+| Host image | 0 | 0 | 127 | ELF layout, extent and kernel provenance |
+| Build and evidence | 0 | 0 | 269 | Bazel graph, snapshots, cache and tool integrity |
+| Runtime delta | 0 | 0 | 30 | starter, fixups, stack |
+| Other compiler delta | 0 | 0 | 45 | CLI, backend and link selection |
+| Total | 1428 | 0 | 1517 | See boundaries below |
+
+## Trusted lines by kind
+
+| Kind | 5f65c592d | Current | Change |
+|---|---:|---:|---:|
+| Reset and handoff assembly | 307 | 307 | +0 |
+| Unsafe physical access and dispatch | 152 | 90 | -62 |
+| Device I/O and SMP assembly | 633 | 649 | +16 |
+| Q35 runtime | 30 | 30 | +0 |
+| CLI and code generation | 45 | 45 | +0 |
+| Build scripts, packer and linker script | 384 | 396 | +12 |
+| Total | 1551 | 1517 | -34 |
 <!-- counts -->
+
+## Trust reduction
+
+| Boundary | Needed evidence |
+|---|---|
+| 30 runtime and 45 CLI/backend lines | [Firmware verdict](VERDICT_PLAN.md) for the starter, runtime calls, code generation, link and selection of the right launch theorem. Also covers the translation gap for checked MIR. Does not verify the compiler executable |
+| 307 reset and handoff lines | An x86 machine model and proofs of the actual reset, exception, paging, AP and transfer instructions. A verdict starting at compiled entry cannot justify earlier execution |
+| 649 device and SMP lines | Device, DMA, MMIO, interrupt and concurrency models for effects. Pure decoding can still move into checked libraries. A compiler fork alone cannot model a device |
+| 90 physical adapter lines | Prove dispatch and ownership of each physical range across borrows and copies. Requires a memory model, a contract for unsafe operations and refinement to instructions. The verdict alone leaves unsafe preconditions open |
+| 396 build lines | Independently validate the packed bytes and evidence, bind the launch theorem to the ROM and audit the provisioning path. A checked compiler stage does not authenticate the pin or the builder |
+
+The baseline counts include 58 lines from `enter_linux` onward under
+handoff and the 15-line linker script under build. No source was removed
+by reclassification. The new observations cost 16 assembly lines. The
+manifest, proof binding and linked-symbol checks added 12 build lines.
+The [policy library](../../rattle/firmware/q35/policy/src/lib.rt) moves
+length decoding, BAR response checks, request decoding, table acceptance
+and execution-window decisions out of both physical adapters. Trust counts
+are source inventory. A future proof can remove an assumption without
+deleting a single instruction.
 
 ## Boundaries
 
@@ -167,6 +204,7 @@
 | io | 4 | 4 | 8 |
 | launch | 7 | 7 | 8 |
 | memory | 10 | 10 | 8 |
+| policy | 8 | 8 | 8 |
 
 Each source mutation first failed the freshness check, then failed its
 named proof obligation on rebuild. Artifact cases delete or replace the

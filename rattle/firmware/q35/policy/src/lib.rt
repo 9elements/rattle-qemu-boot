@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("x86_64-linux")]
+
+use q35_memory::{four, eight};
+use q35_ranges::{boot_sizes, install, kernel_size, platform_sizes, put, setup};
+ghost { from Rattle.core.specs.Numbers.Bits use of_little_endian };
+ghost { from native.List use get_or };
+ghost { from Rattle.q35_memory.specs use four as dword, eight as qword, graph, reserved };
+
+#[total]
+pub fn sizes(info: &[u8]) -> (bool, usize, usize, usize, usize, u64)
+    requires { length info.now ≡ 24 }
+    ensures bounds { result.0 ≡ true → result.1 ≤ 4096 × result.2 ≤ 2560 × result.3 ≤ 67108864 × result.4 ≤ 50331648 }
+    ensures fields {
+        result.1 ≡ dword info.now 0 × result.2 ≡ dword info.now 4 × result.3 ≡ dword info.now 8
+            × result.4 ≡ dword info.now 12 × result.5 ≡ qword info.now 16
+    }
+{
+    let (config, map) = (four(info, 0) as usize, four(info, 4) as usize);
+    let (kernel, initrd) = (four(info, 8) as usize, four(info, 12) as usize);
+    (boot_sizes(config, map, kernel, initrd), config, map, kernel, initrd, eight(info, 16))
+}
+
+#[total]
+pub fn parameters(page: &mut [u8], kernel: &[u8], cmd: usize, initrd: usize, ram: u64) -> (u8, usize, usize, usize)
+    requires { length page.old ≡ 4096 }
+    ensures payload {
+        result.0 ≡ 76 → 1024 ≤ result.1 × 512 < result.2 × result.1 + result.2 ≤ length kernel.now
+            × 0 < cmd × cmd ≤ 2047 × initrd ≤ 50331648
+    }
+    ensures window {
+        result.0 ≡ 76 → 1 ≤ result.3 × result.3 ≤ 56 × result.2 ≤ dword page.new 608
+            × dword page.new 608 ≤ result.3 * 2097152 × result.3 * 2097152 < dword page.new 608 + 2097152
+    }
+    ensures map {
+        result.0 ≡ 76 → 4294967296 ≤ ram → reserved page.new × qword page.new 112 ≡ 983040
+    }
+{
+    let (status, offset, length, needed) = setup(page, kernel, cmd, initrd);
+    if status != b'L' { return (status, 0, 0, 0); }
+    if !q35_memory::validate(page, ram) { return (b'E', 0, 0, 0); }
+    let pages = q35_launch::handoff(needed);
+    if pages == 0 || four(page, 0x260) != needed { return (b'S', 0, 0, 0); }
+    (b'L', offset, length, pages)
+}
+
+#[total]
+pub fn pinned(info: &[u8], pin: &[u8]) -> usize
+    requires { length info.now ≡ 12 × length pin.now ≡ 44 }
+    ensures {
+        result ≢ 0 → 4096 ≤ result × result ≤ 67108864 × result ≡ dword info.now 8 × result ≡ dword pin.now 8
+    }
+{
+    let size = four(pin, 8) as usize;
+    if kernel_size(size, four(info, 8) as usize) { size } else { 0 }
+}
+
+#[total]
+pub fn lengths(info: &[u8]) -> (bool, usize, usize, usize, usize, usize)
+    requires { length info.now ≡ 26 }
+    ensures bounds {
+        result.0 ≡ true → result.1 ≤ 65536 × result.2 ≤ 524288 × 24 ≤ result.3 × result.3 ≤ 1048576
+            × 2 ≤ result.4 × result.4 ≤ 8 × 65536 ≤ result.5 × result.5 ≤ 16711680 × result.5 % 65536 ≡ 0
+    }
+    ensures fields {
+        result.0 ≡ true → result.1 ≡ dword info.now 0 × result.2 ≡ dword info.now 4
+            × dword info.now 8 ≡ 20 × result.3 ≡ dword info.now 12 × dword info.now 16 ≡ 24
+            × result.5 ≡ dword info.now 20
+            × result.4 ≡ of_little_endian [ get_or info.now 24 0, get_or info.now 25 0 ]
+    }
+{
+    let commands = four(info, 0) as usize;
+    let tables = four(info, 4) as usize;
+    let bios = four(info, 12) as usize;
+    let rom = four(info, 20);
+    let cpus = u16::from_le_bytes([info[24], info[25]]) as usize;
+    let ok = platform_sizes(commands, tables, bios, cpus, four(info, 8), four(info, 16), rom);
+    (ok, commands, tables, bios, cpus, rom as usize)
+}
+
+#[total]
+pub fn platform(page: &mut [u8], map: &[u8], ram: u64, inventory: &[u32], commands: &[u8],
+                tables: &mut [u8], rsdp: &mut [u8], anchor: &mut [u8], bios: &mut [u8],
+                fadt: &mut [u8], xsdt: &mut [u8], cpus: usize, rom: usize, mask: u32, pcie: u64) -> bool
+    requires { length page.old ≡ 4096 }
+    ensures topology {
+        result ≡ true → pcie ≡ 2952790017 × 4 ≤ length inventory.now
+            × graph tables.new rsdp.new fadt.new xsdt.new cpus mask 2952790016
+    }
+{
+    q35_ranges::memory_map(page, map, ram) && q35_io::pci(inventory) && pcie == 0xb0000001
+        && install(page, commands, tables, rsdp, anchor, bios, fadt, xsdt, cpus, rom)
+        && q35_memory::graph(tables, rsdp, fadt, xsdt, cpus, mask, pcie - 1)
+}
+
+#[total]
+pub fn resource(mail: &mut [u8]) -> u8
+    requires { length mail.old ≡ 28 }
+    ensures io {
+        result ≡ 1 → dword mail.old 0 ≡ 3 → 49152 ≤ dword mail.new 12 × dword mail.new 16 ≤ 65536
+    }
+    ensures mmio {
+        result ≡ 1 → dword mail.old 0 ≡ 2 → 3221225472 ≤ dword mail.new 12 × dword mail.new 16 ≤ 4026531840
+    }
+    ensures range {
+        result ≡ 1 → (dword mail.old 0 ≡ 2 ⊎ dword mail.old 0 ≡ 3)
+            × dword mail.old 8 ≤ dword mail.new 12 × dword mail.new 12 < dword mail.new 16
+    }
+{
+    let code = four(mail, 0);
+    if code != 2 && code != 3 { return 0; }
+    let (base, end) = q35_io::bar(four(mail, 8), four(mail, 4), code == 3);
+    if base == 0 { return 0; }
+    put(mail, 12, base);
+    put(mail, 16, end);
+    if four(mail, 12) == base && four(mail, 16) == end { 1 } else { 0 }
+}
+
+#[total]
+pub fn disk(mail: &[u8], pin: &[u8], ring: &mut [u32]) -> u8
+    requires { length mail.now ≡ 28 × length pin.now ≡ 44 × length ring.old ≡ 196 }
+    ensures submit { result ≡ 1 → dword mail.now 12 < 512 × 4096 ≤ dword pin.now 8 × dword pin.now 8 ≤ 67108864 }
+    ensures finish { result ≡ 2 → dword pin.now 8 ≤ dword mail.now 12 * 131072 × dword mail.now 16 ≡ 0 × get_or mail.now 24 0 ≡ 0 }
+{
+    q35_io::request(
+        ring, four(pin, 8), eight(pin, 0), eight(mail, 4), four(mail, 12) as usize,
+        four(mail, 16), four(mail, 20), mail[24],
+    )
+}

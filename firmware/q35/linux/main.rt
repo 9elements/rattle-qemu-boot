@@ -4,10 +4,7 @@
 
 use core::{ptr, slice};
 
-use q35_ranges::{
-    CMDLINE, HEADER, IMAGE, LOAD, boot_sizes, clear_page, configuration, dword, qword,
-    setup, small_map,
-};
+use q35_ranges::{CMDLINE, HEADER, IMAGE, LOAD, clear_page, configuration, small_map};
 
 const PARAMS: usize = 0x90000;
 
@@ -19,32 +16,6 @@ unsafe fn transfer(cmd: &[u8], payload: &[u8], pages: usize) {
         *(0x8048 as *mut u32) = pages as u32;
         ptr::copy_nonoverlapping(payload.as_ptr(), LOAD as *mut u8, payload.len());
     }
-}
-
-fn prepare(
-    config: &[u8], map: &[u8], ram: u64, kernel: &[u8], initrd: usize, page: &mut [u8],
-    version: u16, platform: fn(&mut [u8], &[u8], u64) -> bool,
-) -> u8 {
-    if !configuration(config, version, kernel.len(), initrd, ram) {
-        return b'C';
-    }
-    if !platform(page, map, ram) {
-        return b'M';
-    }
-    let cmd = &config[HEADER..];
-    let (status, offset, length, needed) = setup(page, kernel, cmd.len(), initrd);
-    if status != b'L' {
-        return status;
-    }
-    if !q35_memory::validate(page, ram) {
-        return b'E';
-    }
-    let pages = q35_launch::handoff(needed);
-    if pages == 0 || dword(page, 0x260) != needed {
-        return b'S';
-    }
-    unsafe { transfer(cmd, &kernel[offset..offset + length], pages); }
-    b'L'
 }
 
 // The loader owns the 32 KiB page-table snapshot until this invocation returns.
@@ -64,24 +35,22 @@ pub fn boot(version: u16, platform: fn(&mut [u8], &[u8], u64) -> bool) -> u8 {
     }
     // The adapter publishes four byte counts and FW_CFG_RAM_SIZE only after DMA completes.
     let info = unsafe { slice::from_raw_parts(0x8010 as *const u8, 24) };
-    let (config, map) = (dword(info, 0) as usize, dword(info, 4) as usize);
-    let (kernel, initrd) = (dword(info, 8) as usize, dword(info, 12) as usize);
-    if !boot_sizes(config, map, kernel, initrd) {
-        return b'D';
-    }
+    let (valid, config, map, kernel, initrd, ram) = q35_policy::sizes(info);
+    if !valid { return b'D'; }
     unsafe {
+        let config = slice::from_raw_parts(0x11000 as *const u8, config);
+        let map = slice::from_raw_parts(0x10000 as *const u8, map);
+        let kernel = slice::from_raw_parts(IMAGE as *const u8, kernel);
         let page = slice::from_raw_parts_mut(PARAMS as *mut u8, 4096);
         clear_page(page);
-        prepare(
-            slice::from_raw_parts(0x11000 as *const u8, config),
-            slice::from_raw_parts(0x10000 as *const u8, map),
-            qword(info, 16),
-            slice::from_raw_parts(IMAGE as *const u8, kernel),
-            initrd,
-            page,
-            version,
-            platform,
-        )
+        if !configuration(config, version, kernel.len(), initrd, ram) { return b'C'; }
+        if !platform(page, map, ram) { return b'M'; }
+        let cmd = &config[HEADER..];
+        let (status, offset, length, pages) = q35_policy::parameters(page, kernel, cmd.len(), initrd, ram);
+        if status == b'L' {
+            transfer(cmd, &kernel[offset..offset + length], pages);
+        }
+        status
     }
 }
 

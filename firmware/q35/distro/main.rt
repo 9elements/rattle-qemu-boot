@@ -2,54 +2,16 @@
 #![targets("x86_64-linux")]
 
 use core::slice;
-use q35_ranges::{
-    FADT, RSDP, SMBIOS, TABLES, XSDT, dword, install, kernel_size, memory_map,
-    platform_sizes, put, qword, word,
-};
-
-// The adapter calls only between requests. The mailbox never overlaps DMA buffers.
-fn service(mail: &mut [u8]) -> u8 {
-    let code = dword(mail, 0);
-    if code == 1 {
-        unsafe {
-            let pin = slice::from_raw_parts(0x8080 as *const u8, 44);
-            return q35_io::request(
-                slice::from_raw_parts_mut(0x50000 as *mut u32, 196),
-                dword(pin, 8), qword(pin, 0), qword(mail, 4), dword(mail, 12) as usize,
-                dword(mail, 16), dword(mail, 20), mail[24],
-            );
-        }
-    }
-    if code == 2 || code == 3 {
-        let (base, end) = q35_io::bar(dword(mail, 8), dword(mail, 4), code == 3);
-        if base != 0 {
-            put(mail, 12, base);
-            put(mail, 16, end);
-            return 1;
-        }
-    }
-    0
-}
+use q35_ranges::{FADT, RSDP, SMBIOS, TABLES, XSDT, dword};
 
 fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
-    if !memory_map(page, map, ram) {
-        return false;
-    }
-    let info = unsafe { slice::from_raw_parts(0x8028 as *const u8, 26) };
-    let commands = dword(info, 0) as usize;
-    let tables = dword(info, 4) as usize;
-    let smbios = dword(info, 12) as usize;
-    let rom = dword(info, 20);
-    let cpus = word(info, 24) as usize;
-    if !platform_sizes(commands, tables, smbios, cpus, dword(info, 8), dword(info, 16), rom) {
-        return false;
-    }
     unsafe {
-        if !q35_io::pci(slice::from_raw_parts(0x30000 as *const u32, 1024)) {
-            return false;
-        }
-        if !install(
-            page,
+        let info = slice::from_raw_parts(0x8028 as *const u8, 26);
+        let (ok, commands, tables, smbios, cpus, rom) = q35_policy::lengths(info);
+        if !ok { return false; }
+        q35_policy::platform(
+            page, map, ram,
+            slice::from_raw_parts(0x30000 as *const u32, 1024),
             slice::from_raw_parts(0x40000 as *const u8, commands),
             slice::from_raw_parts_mut(TABLES as *mut u8, tables),
             slice::from_raw_parts_mut(RSDP as *mut u8, 36),
@@ -57,16 +19,7 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
             slice::from_raw_parts_mut(SMBIOS as *mut u8, smbios),
             slice::from_raw_parts_mut(FADT as *mut u8, 276),
             slice::from_raw_parts_mut(XSDT as *mut u8, 512),
-            cpus, rom as usize,
-        ) { return false; }
-        let pcie = qword(slice::from_raw_parts(0x80b0 as *const u8, 8), 0);
-        if pcie & 1 == 0 { return false; }
-        q35_memory::graph(
-            slice::from_raw_parts(TABLES as *const u8, tables),
-            slice::from_raw_parts(RSDP as *const u8, 36),
-            slice::from_raw_parts(FADT as *const u8, 276),
-            slice::from_raw_parts(XSDT as *const u8, 512),
-            cpus, *(0x804c as *const u32), pcie - 1,
+            cpus, rom, *(0x804c as *const u32), *(0x80b0 as *const u64),
         )
     }
 }
@@ -74,16 +27,20 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
 fn main() -> u8 {
     unsafe {
         let mail = slice::from_raw_parts_mut(0x8050 as *mut u8, 28);
-        if dword(mail, 0) != 0 {
+        let code = dword(mail, 0);
+        if code != 0 {
             if !linux::launch_valid() { return 0; }
-            return service(mail);
+            if code != 1 { return q35_policy::resource(mail); }
+            return q35_policy::disk(
+                mail,
+                slice::from_raw_parts(0x8080 as *const u8, 44),
+                slice::from_raw_parts_mut(0x50000 as *mut u32, 196),
+            );
         }
         let info = slice::from_raw_parts(0x8010 as *const u8, 12);
         let pin = slice::from_raw_parts(0x8080 as *const u8, 44);
-        let size = dword(pin, 8) as usize;
-        if !kernel_size(size, dword(info, 8) as usize) {
-            return b'D';
-        }
+        let size = q35_policy::pinned(info, pin);
+        if size == 0 { return b'D'; }
         if !q35_sha::matches(slice::from_raw_parts(0x08000000 as *const u8, size), &pin[12..]) {
             return b'K';
         }

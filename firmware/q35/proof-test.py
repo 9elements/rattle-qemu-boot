@@ -36,6 +36,15 @@ controls = {"ranges": [
     ("lib.rt", "ring[6] = size as u32", "ring[6] = 0", "descriptor-returns-clause-size_field-goal"),
     ("lib.rt", "used as usize == requested + 1", "used as usize == requested", "completed-returns-goal"),
     ("lib.rt", "(base + size) as u32", "(base + size - 1) as u32", "allocate-returns-clause-range-goal"),
+], "policy": [
+    ("lib.rt", "map, kernel, initrd, eight(info, 16)", "map, kernel, initrd, eight(info, 8)", "sizes-returns-clause-fields-goal"),
+    ("lib.rt", "length, pages)", "length, 0)", "parameters-returns-clause-window-goal"),
+    ("lib.rt", "if !q35_memory::validate", "if q35_memory::validate", "parameters-returns-clause-map-goal"),
+    ("lib.rt", "let size = four(pin, 8)", "let size = four(pin, 4)", "pinned-returns-goal"),
+    ("lib.rt", "info[24], info[25]", "info[25], info[24]", "lengths-returns-clause-fields-goal"),
+    ("lib.rt", "&& q35_memory::graph", "&& !q35_memory::graph", "platform-returns-clause-topology-goal"),
+    ("lib.rt", "four(mail, 16) == end", "four(mail, 16) != end", "resource-returns-goal"),
+    ("lib.rt", "four(mail, 20), mail[24]", "four(mail, 20), mail[25]", "disk-returns-clause-finish-goal"),
 ], "memory": [
     ("lib.rt", "xs[i + 6], xs[i + 7]", "xs[i + 7], xs[i + 6]", "eight-returns-goal"),
     ("lib.rt", "end == 0x7fe00000", "end == 0x80000000", "allowed-returns-goal"),
