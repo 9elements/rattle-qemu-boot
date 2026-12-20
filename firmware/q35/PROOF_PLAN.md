@@ -33,6 +33,16 @@ Start the pure range and table lemmas in parallel with the machine model.
 | 4 | OS handoff | Prove bzImage bounds, relocation, zero page, E820, command line, AP parking and DMA quiescence. Show every reachable successful exit satisfies the [Linux 64-bit entry contract](https://docs.kernel.org/arch/x86/boot.html) and every rejection path prevents kernel entry |
 | 5 | Composition and release | Define a firmware launch and device trace beside the Linux process theorem. Prove the Q35 starter, runtime, generated instructions, assembly and packed ROM refine that trace. Bind the proof to the released bytes and check that stale evidence fails the build |
 
+## Current obligations
+
+| Row | Proved at MIR | Tested or trusted gap |
+|---|---|---|
+| 1 | Reset displacement, A20 control bits, AP stack spacing | Packed instruction checks and 64 gate descriptors. Instruction semantics, mode transitions, pre-IDT faults and AP scheduling remain trusted |
+| 2 | Segment intervals, sizes and entry. W^X across snapshot leaves | Active root, snapshot fidelity, copies, relocations, physical ownership and E820 lifetime remain open |
+| 3 | Length gates, relocation and checksum slots, device plans, digest equality | Device effects, graph semantics, checksum result, digest computation and continuity remain open |
+| 4 | bzImage payload bounds, clear operations and rounded execution window | Probe tests the entry registers and selected bytes. Actual transfer, parking and DMA shutdown remain trusted |
+| 5 | None for the ROM | [Scope only](VERDICT_PLAN.md). Hashes and static tests supply reproducibility evidence. The CLI rejects firmware verdicts |
+
 ## Evidence
 
 - **Assumed** · Require reviewed contracts, explicit environmental assumptions,

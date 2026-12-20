@@ -17,18 +17,24 @@
 | SHA-256 | 53 | 0 | 0 | access bounds and termination, algorithm equivalence open |
 | Digest check | 43 | 0 | 0 | exact 32-byte comparison, trusted pin and DMA |
 | Adapter inputs | 41 | 0 | 0 | exact length gates, snapshot and pointer provenance trusted |
+| Reset, A20 and APs | 29 | 0 | 0 | jump arithmetic, port bits and stack intervals, CPU semantics trusted |
+| Stage permissions | 11 | 0 | 0 | classification by segment starts, correct manifest assumed |
+| Load layout | 45 | 0 | 0 | segment bounds, file lengths and entry, loader copy and zeroing trusted |
+| Linux execution window | 10 | 0 | 0 | page count and ceiling, protocol and actual mappings trusted |
+| Stage W^X | 42 | 0 | 0 | 512 snapshot leaves, active CR3 and CPU enforcement trusted |
+| Other mappings | 48 | 0 | 0 | upper levels and W^X for RAM and ROM leaves, snapshot and page walk trusted |
 | VirtIO plan | 81 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
 | PCI resources | 59 | 0 | 0 | allocation bounds and ordering, trusted BAR probes and writes |
-| Linux parameters and copies | 0 | 0 | 56 | physical slices, nonaliasing, dispatch |
-| Platform and tables | 0 | 0 | 75 | physical slices, DMA snapshots, PCI |
-| Reset and paging | 0 | 0 | 246 | reset state, ROM, scratch RAM, CPU features |
-| Input and handoff | 0 | 0 | 188 | fw_cfg, DMA, CPU state and Linux ABI |
+| Linux parameters and copies | 0 | 0 | 73 | physical slices, nonaliasing, dispatch |
+| Platform and tables | 0 | 0 | 76 | physical slices, DMA snapshots, PCI |
+| Reset and paging | 0 | 0 | 264 | reset state, ROM, scratch RAM, CPU features |
+| Input and handoff | 0 | 0 | 186 | fw_cfg, DMA, CPU state and Linux ABI |
 | Chipset, PCI and SMP | 0 | 0 | 349 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
 | Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
-| Build and evidence | 0 | 0 | 151 | Bazel graph, snapshots, cache and tool integrity |
+| Build and evidence | 0 | 0 | 246 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 766 | 0 | 1408 | See boundaries below |
+| Total | 951 | 0 | 1537 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -50,6 +56,23 @@
   [verdict scope](VERDICT_PLAN.md).
 
 ## Checked contracts
+
+* [Launch](../../rattle/firmware/q35/launch/src/lib.rt) proves the E9 target
+  calculation, port 0x92 masks and distinct AP stack tops for IDs 1–7.
+  The manifest predicate bounds the three source and destination intervals,
+  copy lengths and file-backed executable entry. Assembly has already loaded
+  the stage by the time the guest checks. The host checks against the actual
+  ROM base before releasing the image.
+* The two W^X contracts quantify over all 512 stage entries, 2,046 large
+  RAM leaves and 512 ROM entries in the supplied snapshot. Directory indices
+  1 and 2047 point to the split tables. A/D bits may vary. The Linux window
+  is the least number of 2 MiB pages covering a valid init_size, at most 56.
+  The [boundary](BOUNDARIES.md) names the remaining machine assumptions.
+* Negative controls change the jump origin, AP stride, executable permissions,
+  page alignment, entry limit and Linux rounding. Two QEMU fixtures clear
+  NX separately on writable stage and RAM leaves and must return V.
+  [Host controls](launch-test.py) alter the vector, entry, A20 mask,
+  GDT, a gate in each IDT and the distro AP stack stride.
 
 * All listed functions are total for inputs satisfying their preconditions.
   Slice access requires the indicated byte range. ACPI checks cover relocation
@@ -105,6 +128,12 @@ proofs and compiler from that graph. It verifies and snapshots the prebuilt
 objects beside the interfaces for the baseline link. A stale input or missing
 proof aborts that step. This relies on trusted build actions and a stable
 workspace. It gives no protection against a malicious builder.
+
+[Launch checks](launch.py) reproduce the image, compare selected opcodes,
+GDT and both IDTs, then run a host adapter against the same checked launch
+object on the packed vector, manifest, all 256 port values and AP IDs.
+`*.rom.evidence.json` records hashes. The adapter, instruction matching and
+hashes are trusted build tests. See [remaining obligations](PROOF_PLAN.md).
 
 After reviewing new modules, proof controls and test logs, update the inventory
 and run `python3 firmware/q35/coverage.py --write` with each change.

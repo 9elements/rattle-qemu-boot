@@ -29,13 +29,14 @@ profile's EBDA placement. Other kernel layouts need a new test.
 
 ## Unsafe interfaces
 
-Each line is an assumed precondition and the permitted effect. The two
+Each line is an assumed precondition and the permitted effect. The three
 [checked libraries](COVERAGE.md) take slices and scalar values only.
 
 | Boundary | Caller obligations and effects |
 |---|---|
+| Launch check | Read immutable vector bytes at 0xfffffff0 and 13 manifest words at 0xffffe000. Own the 32 KiB snapshot at [0x14000,0x1c000) through each invocation. Assume CR3 points to 0x1000 and the snapshot matches all live mappings apart from A/D bits |
 | [Linux boot](linux/main.rt) | After DMA, read stable info at 0x8010. Map only checked lengths at 0x10000, 0x11000 and 128 MiB. Own the 4 KiB page at 0x90000 exclusively. The selected callback must retain no borrow |
-| Linux transfer | Source remains immutable. Own nonoverlapping destinations at 0x20000 and 16 MiB. Copy the checked command plus NUL and the checked protected payload only |
+| Linux transfer | Source remains immutable. Own nonoverlapping destinations at 0x20000 and 16 MiB. Copy the checked command plus NUL and the checked protected payload. Write the Linux page count to the private word at 0x8048 |
 | [Disk and BAR service](distro/main.rt) | Own the 28-byte mailbox at 0x8050. Read the pin at 0x8080. Device has finished the prior request before borrowing 196 aligned words at 0x50000. Return a decision or BAR pair only |
 | Platform | Stable inventory at 0x30000 and table metadata at 0x8028. Own distinct RSDP, anchor, ACPI, FADT, XSDT, SMBIOS and parameter buffers. Read immutable commands at 0x40000. Reject invalid lengths before constructing slices |
 | Kernel authentication | Device reset and bus mastering disabled. Pin and staging bytes stay unchanged until transfer. Trust pin provisioning and the SHA-256 implementation |

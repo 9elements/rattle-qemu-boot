@@ -23,6 +23,16 @@ def row(name, files, status, assumptions):
     rows.append((name, [size if status == n else 0 for n in range(3)], assumptions))
 
 
+def contracts(library, groups):
+    starts = []
+    for key, _, _ in groups:
+        pos = library.index(key)
+        starts.append(pos if key.startswith(("const ", "pub const ")) else library.rindex("#[total]", 0, pos))
+    starts[0] = 0
+    for (_, name, note), start, end in zip(groups, starts, starts[1:] + [len(library)]):
+        rows.append((name, [count(library[start:end].splitlines()), 0, 0], note))
+
+
 def generate():
     library = (inner / "ranges/src/lib.rt").read_text()
     groups = [
@@ -41,13 +51,15 @@ def generate():
         ("pub fn equal_digest(", "Digest check", "exact 32-byte comparison, trusted pin and DMA"),
         ("pub fn boot_sizes(", "Adapter inputs", "exact length gates, snapshot and pointer provenance trusted"),
     ]
-    starts = []
-    for key, _, _ in groups:
-        pos = library.index(key)
-        starts.append(pos if key.startswith(("const ", "pub const ")) else library.rindex("#[total]", 0, pos))
-    starts[0] = 0
-    for (_, name, note), start, end in zip(groups, starts, starts[1:] + [len(library)]):
-        rows.append((name, [count(library[start:end].splitlines()), 0, 0], note))
+    contracts(library, groups)
+    contracts((inner / "launch/src/lib.rt").read_text(), [
+        ("pub fn reset(", "Reset, A20 and APs", "jump arithmetic, port bits and stack intervals, CPU semantics trusted"),
+        ("pub fn stage_leaf(", "Stage permissions", "classification by segment starts, correct manifest assumed"),
+        ("fn segment(", "Load layout", "segment bounds, file lengths and entry, loader copy and zeroing trusted"),
+        ("pub fn handoff(", "Linux execution window", "page count and ceiling, protocol and actual mappings trusted"),
+        ("fn check_leaf(", "Stage W^X", "512 snapshot leaves, active CR3 and CPU enforcement trusted"),
+        ("fn expected(", "Other mappings", "upper levels and W^X for RAM and ROM leaves, snapshot and page walk trusted"),
+    ])
     io = (inner / "io/src/lib.rt").read_text()
     cut = io.index("#[total]\nfn allocate(")
     rows.append(("VirtIO plan", [count(io[:cut].splitlines()), 0, 0],
@@ -61,7 +73,7 @@ def generate():
     row("Chipset, PCI and SMP", ["distro/platform.S"], 2, "Q35 devices, APIC, AP startup and parking")
     row("VirtIO disk", ["distro/block.S"], 2, "device ownership, descriptors, completion, reset")
     row("Host image", ["pack.py", "distro/pin.py"], 2, "ELF layout, extent and kernel provenance")
-    row("Build and evidence", ["linux/build.sh", "checked.py", inner / "checked.bzl", inner / "BUILD.bazel"],
+    row("Build and evidence", ["linux/build.sh", "checked.py", "launch.py", inner / "checked.bzl", inner / "BUILD.bazel"],
         2, "Bazel graph, snapshots, cache and tool integrity")
     changes = subprocess.check_output(["git", "diff", "-U0", "3237c1496bb7566637d2bacf51c67d8c984d4e56",
                                        "--", "rattle/compiler"], text=True, cwd=repo)

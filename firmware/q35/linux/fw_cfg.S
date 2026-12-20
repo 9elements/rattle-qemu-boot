@@ -156,13 +156,11 @@ enter_linux:
     movq $0x13003, 0x3000
 2:
     # Linux copies and executes its own decompressor before replacing CR3.
-    mov 0x90260, %ecx
-    cmp $0x201, %ecx
-    jb fault
-    cmp $0x7000000, %ecx
+    mov 0x8048, %ecx
+    test %ecx, %ecx
+    jz fault
+    cmp $56, %ecx
     ja fault
-    add $0x1fffff, %ecx
-    shr $21, %ecx
     mov $0x3040, %edi
 1:
     btrq $63, (%rdi)

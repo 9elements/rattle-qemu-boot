@@ -59,6 +59,7 @@ QEMU exits on reset. The guest runs as root with a volatile initramfs and no net
 | Physical address | Purpose |
 |---|---|
 | `0x1000..0x8000`, `0x12000..0x14000` | Page tables |
+| `0x14000..0x1c000`, `0x8048` | Page-table snapshot, Linux execution page count |
 | `0x8000`, `0x8010`, `0x9000` | DMA descriptor, lengths and RAM size, directory |
 | `0x10000`, `0x11000` | E820 (2,560 bytes max), boot record (4 KiB max) |
 | `0x20000`, `0x90000` | Command line (2,047 bytes plus NUL), 4 KiB boot parameters |
@@ -69,13 +70,14 @@ QEMU exits on reset. The guest runs as root with a volatile initramfs and no net
 ## Results on 20 December 2026
 
 QEMU 10.2.2, Fedora 44, [first-boot toolchain](../README.md#results-on-20-december-2026).
-All tests use the same 131,072-byte ROM.
+The 131,072-byte BIOS is common to all tests except the two explicit NX mutations.
 
 | Case | Debugcon hex | Host exit |
 |---|---|---:|
 | [Probe](payload.S) checking registers, flags, E820, command and initramfs | `4c 50` | 33 |
 | Short record, truncated command or embedded NUL | `43` | 65 |
 | Record larger than 4 KiB | `46` | 67 |
+| Writable stage or RAM leaf with NX cleared (two test ROMs) | `56` | 65 |
 | Split RAM | `4d` | 65 |
 | Truncated bzImage header | `48` | 65 |
 | Kernel workspace overlap | `53` | 65 |
@@ -83,12 +85,12 @@ All tests use the same 131,072-byte ROM.
 
 | Artifact | SHA-256 |
 |---|---|
-| BIOS | `d489814434ac19779514055a86f24a3f68da1b8f0bb8f6307b01a8737f8f0a8a` |
+| BIOS | `b085e662c45c7e1394935c60812061f2aafbc3fc4d0838c012b7cb164fae8625` |
 | Debian bzImage | `ed8f0dbdbefe3994093937f5ee934818ae902b88cb0b6bc423811c10d55b87b0` |
 | BusyBox initramfs | `ba0cf63b77a4076b420caaf36beea0e47ce2cd57d4c29038185eb0c4653aeda6` |
 
-The probe trace shows a call to generated `boot::main` at `0x20b2e0`, the AL
-write at `0xffffe2b6`, the far return at `0xffffe8c9` and probe entry at `0x1000200`.
+The probe trace shows a call to generated `boot::main` at `0x20d5b0`, the AL
+write at `0xffffe2e2`, the far return at `0xffffe8e9` and probe entry at `0x1000200`.
 
 QEMU experiment only. The firmware trusts the host, compiler, kernel and initramfs.
 The guest does no signature verification. See [checked contracts](../COVERAGE.md) and [mapping assumptions](../BOUNDARIES.md). ACPI,

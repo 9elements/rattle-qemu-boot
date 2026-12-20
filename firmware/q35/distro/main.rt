@@ -66,6 +66,7 @@ fn main() -> u8 {
     unsafe {
         let mail = slice::from_raw_parts_mut(0x8050 as *mut u8, 28);
         if dword(mail, 0) != 0 {
+            if !linux::launch_valid() { return 0; }
             return service(mail);
         }
         let info = slice::from_raw_parts(0x8010 as *const u8, 12);

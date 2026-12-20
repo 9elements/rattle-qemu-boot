@@ -7,9 +7,11 @@ checked(
         "//library/core",
         "//firmware/q35/ranges:q35_ranges",
         "//firmware/q35/io:q35_io",
+        "//firmware/q35/launch:q35_launch",
     ],
     sources = [
         "//firmware/q35/ranges:q35_ranges_files",
         "//firmware/q35/io:q35_io_files",
+        "//firmware/q35/launch:q35_launch_files",
     ],
 )

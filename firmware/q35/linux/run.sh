@@ -19,7 +19,15 @@ out=$(realpath "$out")
     ld --version | head -1
     python3 --version
     (cd "$src/../../../rattle" && bazel build --show_result=0 //firmware/q35:checked)
-    "$src/build.sh" "$out"
+    "$src/build.sh" "$out" linux "$mode"
+    if [[ $mode == test ]]; then
+        for fault in RWX RAM; do
+            gcc -c -DLINUX_BOOT "-DFAULT_$fault" "$src/../reset.S" -o "$out/$fault.o"
+            ld -T "$src/../rom.ld" -o "$out/$fault.elf" "$out/$fault.o"
+            objcopy -O binary --gap-fill 0xff "$out/$fault.elf" "$out/$fault.bin"
+            python3 "$src/../pack.py" --linux "$out/$fault.bin" "$out/$fault.rom" --elf "$out/boot.elf"
+        done
+    fi
     gcc -c "$src/payload.S" -o "$out/payload.o"
     objcopy -O binary -j .text "$out/payload.o" "$out/payload"
     "$src/packages.sh" "$out"

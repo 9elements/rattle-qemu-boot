@@ -186,11 +186,30 @@ load:
     add $4096, %esi
     cmp $0x400000, %esi
     jb 3b
+#ifdef FAULT_RWX
+    btrq $63, 0x7ff8
+#endif
+#ifdef FAULT_RAM
+    btrq $63, 0x3010
+#endif
     movq $0x7003, 0x3008
     mov %cr3, %rax
     mov %rax, %cr3
 #ifdef FAULT_TEXT
     movb $0, (%rbx)
+#endif
+#ifdef LINUX_BOOT
+    # Keep mutable A/D bits outside Rattle's shared borrow.
+    mov $0x1000, %esi
+    mov $0x14000, %edi
+    mov $3072, %ecx
+    rep movsq
+    mov $0x12000, %esi
+    mov $512, %ecx
+    rep movsq
+    mov $0x7000, %esi
+    mov $512, %ecx
+    rep movsq
 #endif
     mov manifest(%rip), %eax
     jmp *%rax

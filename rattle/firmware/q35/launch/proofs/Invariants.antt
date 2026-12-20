@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ℕ, Some, bit_and, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌, ◌≢◌
+from native.List use get_elem?
+from Rattle.q35_launch.crate.given use mappings-given, tree-given
+
+abbrev pub mappings {𝓁} : mappings-given {𝓁, _}
+mappings = record {
+  loop-i = λ now. (i v : ℕ) → i < now.i → get_elem? now.pt.now i ≡ Some v
+        → bit_and v 2 ≡ 2 → bit_and v 9223372036854775808 ≢ 0;
+  loop-i-measure = λ now. 512 - now.i;
+}
+
+abbrev pub tree {𝓁} : tree-given {𝓁, _}
+tree = record {
+  loop-i = λ now. (i v : ℕ) → 1024 ≤ i → i < now.i → i ≢ 1025 → i ≢ 3071
+      → get_elem? now.pt.now i ≡ Some v → bit_and v 2 ≡ 2 → bit_and v 9223372036854775808 ≢ 0;
+  loop-i-measure = λ now. 3584 - now.i;
+}

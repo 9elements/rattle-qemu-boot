@@ -112,8 +112,8 @@ next_bar:
     mov %r8d, MAIL+8
     movl $2, MAIL
     call service
-    test %al, %al
-    jz fw_error
+    cmp $1, %al
+    jne fw_error
     mov MAIL+12, %ebp
     mov MAIL+16, %r8d
     mov %ebp, (%rsi,%rcx)
@@ -130,8 +130,8 @@ io_bar:
     mov %r9d, MAIL+8
     movl $3, MAIL
     call service
-    test %al, %al
-    jz fw_error
+    cmp $1, %al
+    jne fw_error
     mov MAIL+12, %ebp
     mov MAIL+16, %r9d
     mov %ebp, (%rsi,%rcx)

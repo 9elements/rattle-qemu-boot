@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+#[total]
+pub fn reset(op: u8, low: u8, high: u8) -> bool
+    ensures { (result ≡ true) ↔ (op ≡ 233 × (65523 + low + 256 * high) % 65536 ≡ 57408) }
+{
+    let displacement = low as usize + 256 * high as usize;
+    op == 0xe9 && (0xfff3 + displacement) % 65536 == 0xe040
+}
+
+#[total]
+pub fn port92(input: u8) -> u8
+    ensures { result % 4 ≡ 2 × result / 4 ≡ input / 4 }
+{
+    (input & 0xfe) | 2
+}
+
+#[total]
+pub fn ap_stack(id: u8) -> usize
+    ensures { (result ≡ 0) ↔ (id ≡ 0 ⊎ 7 < id) }
+    ensures valid { result ≢ 0 → result ≡ 397312 + id * 4096 × 401408 ≤ result × result ≤ 425984 }
+{
+    if id == 0 || id > 7 { 0 } else { 0x61000 + 4096 * id as usize }
+}
+
+#[total]
+pub fn stack_order(first: u8, next: u8) -> bool
+    ensures { (result ≡ true) ↔ (0 < first × first < next × next ≤ 7) }
+{
+    let low = ap_stack(first);
+    let high = ap_stack(next);
+    low != 0 && high != 0 && low + 4096 <= high
+}
+
+#[total]
+pub fn stage_leaf(page: usize, code: usize, rw_start: usize) -> (bool, bool)
+    requires { 2097152 ≤ page × page < 4194304 × 2097152 ≤ code × code < rw_start × rw_start ≤ 4194304 }
+    ensures writable { (result.0 ≡ true) ↔ (rw_start ≤ page) }
+    ensures executable { (result.1 ≡ true) ↔ (code ≤ page × page < rw_start) }
+    ensures protected { result.0 ≡ true → result.1 ≡ false }
+{
+    if page < code { (false, false) }
+    else if page < rw_start { (false, true) }
+    else { (true, false) }
+}
+
+#[total]
+fn segment(src: u32, dst: u32, file: u32, mem: u32, upper: u32) -> bool
+    ensures {
+        (result ≡ true) ↔ (src + file ≤ 4294959104 × 2097152 ≤ dst × dst % 4096 ≡ 0
+            × 0 < mem × file ≤ mem × dst + mem ≤ upper)
+    }
+{
+    src as usize + file as usize <= 0xffffe000 && dst >= 0x200000 && dst % 4096 == 0
+        && mem > 0 && file <= mem && dst as usize + mem as usize <= upper as usize
+}
+
+#[total]
+pub fn layout(
+    entry: u32, rom: u32,
+    s0: u32, d0: u32, f0: u32, m0: u32,
+    s1: u32, d1: u32, f1: u32, m1: u32,
+    s2: u32, d2: u32, f2: u32, m2: u32,
+) -> bool
+    ensures sources {
+        result ≡ true → (rom ≡ s0) × (s0 + f0 ≡ s1) × (s1 + f1 ≡ s2)
+            × s2 + f2 ≤ 4294959104 × 4278190080 ≤ rom × rom % 65536 ≡ 0
+    }
+    ensures destinations {
+        result ≡ true → (d0 ≡ 2097152) × d0 + m0 ≤ d1 × d1 + m1 ≤ d2
+            × d2 + m2 ≤ 16777216 × d2 ≤ 4194304 × d1 % 4096 ≡ 0 × d2 % 4096 ≡ 0
+    }
+    ensures copies { result ≡ true → f0 ≤ m0 × f1 ≤ m1 × f2 ≤ m2 }
+    ensures entry_point { result ≡ true → 2097152 ≤ d1 × d1 ≤ entry × entry < d1 + f1 × entry < d2 }
+{
+    rom >= 0xff000000 && rom % 65536 == 0 && s0 == rom && d0 == 0x200000
+        && segment(s0, d0, f0, m0, d1) && s0 as usize + f0 as usize == s1 as usize
+        && segment(s1, d1, f1, m1, d2) && s1 as usize + f1 as usize == s2 as usize
+        && segment(s2, d2, f2, m2, 0x01000000) && d2 <= 0x400000
+        && entry >= d1 && (entry as usize) < d1 as usize + f1 as usize
+}
+
+#[total]
+pub fn manifest(words: &[u32], rom: u32) -> bool
+    requires { length words.now ≡ 13 }
+{
+    layout(
+        words[0], rom,
+        words[1], words[2], words[3], words[4],
+        words[5], words[6], words[7], words[8],
+        words[9], words[10], words[11], words[12],
+    )
+}
+
+#[total]
+pub fn handoff(size: u32) -> usize
+    ensures invalid { (result ≡ 0) ↔ (size ≤ 512 ⊎ 117440512 < size) }
+    ensures window {
+        result ≢ 0 → 1 ≤ result × result ≤ 56 × size ≤ result * 2097152
+            × result * 2097152 < size + 2097152 × 16777216 + result * 2097152 ≤ 134217728
+    }
+{
+    if size < 513 || size > 0x7000000 { 0 } else { (size as usize + 0x1fffff) / 0x200000 }
+}
+
+#[total]
+fn check_leaf(raw: u64, page: usize, code: usize, rw_start: usize) -> bool
+    requires { 2097152 ≤ page × page < 4194304 × 2097152 ≤ code × code < rw_start × rw_start ≤ 4194304 }
+    ensures writable { result ≡ true → ((bit_and raw 2 ≡ 2) ↔ (rw_start ≤ page)) }
+    ensures executable { result ≡ true → ((bit_and raw 9223372036854775808 ≡ 0) ↔ (code ≤ page × page < rw_start)) }
+{
+    let (writable, executable) = stage_leaf(page, code, rw_start);
+    let frame = raw & 0x7fffffffffffff9d;
+    frame == page as u64 + 1 && (raw & 2 == 2) == writable
+        && (raw & 0x8000000000000000 == 0) == executable
+}
+
+#[total]
+pub fn mappings(pt: &[u64], code: usize, rw_start: usize) -> bool
+    ensures { result ≡ true → length pt.now ≡ 512 × 2097152 ≤ code × code < rw_start × rw_start ≤ 4194304 }
+    ensures wx {
+        result ≡ true → (i v : ℕ) → i < 512 → get_elem? pt.now i ≡ Some v
+            → bit_and v 2 ≡ 2 → bit_and v 9223372036854775808 ≢ 0
+    }
+{
+    if pt.len() != 512 || code < 0x200000 || code >= rw_start || rw_start > 0x400000 {
+        return false;
+    }
+    let mut i = 0;
+    while i < 512 {
+        if !check_leaf(pt[i], 0x200000 + 4096 * i, code, rw_start) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[total]
+pub fn profile(vector: &[u8], words: &[u32], pt: &[u64]) -> bool
+    requires { length vector.now ≡ 3 × length words.now ≡ 13 }
+    ensures wx {
+        result ≡ true → (i v : ℕ) → i < 512 → get_elem? pt.now i ≡ Some v
+            → bit_and v 2 ≡ 2 → bit_and v 9223372036854775808 ≢ 0
+    }
+{
+    reset(vector[0], vector[1], vector[2]) && manifest(words, words[1])
+        && mappings(pt, words[6] as usize, words[10] as usize)
+}
+
+#[total]
+fn expected(i: usize) -> u64
+    requires { i < 3584 }
+    ensures roots {
+        i ≡ 0 → result ≡ 8195
+    }
+    ensures pdpt { 512 ≤ i → i < 516 → result ≡ 12291 + (i - 512) * 4096 }
+    ensures absent { (0 < i × i < 512 ⊎ 516 ≤ i × i < 1024) → result ≡ 0 }
+    ensures stage { i ≡ 1025 → result ≡ 28675 }
+    ensures rom { i ≡ 3071 → result ≡ 73731 }
+    ensures ram {
+        1024 ≤ i → i < 3071 → i ≢ 1025 → result ≡ 9223372036854775939 + (i - 1024) * 2097152
+    }
+    ensures bios {
+        3072 ≤ i → i < 3582 → result ≡ 9223372041147645953 + (i - 3072) * 4096
+    }
+    ensures code { 3582 ≤ i → result ≡ 4294959105 + (i - 3582) * 4096 }
+{
+    if i == 0 { 0x2003 }
+    else if i < 512 { 0 }
+    else if i < 516 { 0x3003 + (i as u64 - 512) * 4096 }
+    else if i < 1024 { 0 }
+    else if i == 1025 { 0x7003 }
+    else if i == 3071 { 0x12003 }
+    else if i < 3072 { 0x8000000000000083 + (i as u64 - 1024) * 0x200000 }
+    else if i < 3582 { 0x80000000ffe00001 + (i as u64 - 3072) * 4096 }
+    else { 0xffffe001 + (i as u64 - 3582) * 4096 }
+}
+
+#[total]
+pub fn tree(pt: &[u64]) -> bool
+    ensures { result ≡ true → length pt.now ≡ 3584 }
+    ensures wx {
+        result ≡ true → (i v : ℕ) → 1024 ≤ i → i < 3584 → i ≢ 1025 → i ≢ 3071
+            → get_elem? pt.now i ≡ Some v → bit_and v 2 ≡ 2 → bit_and v 9223372036854775808 ≢ 0
+    }
+{
+    if pt.len() != 3584 { return false; }
+    let mut i = 0;
+    while i < 3584 {
+        let v = pt[i];
+        if v & 0xffffffffffffff9f != expected(i) { return false; }
+        if i >= 1024 && i != 1025 && i != 3071 && v & 2 == 2 && v & 0x8000000000000000 == 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}

@@ -21,12 +21,12 @@ def config(kernel, initrd, cmdline):
                        initrd.stat().st_size, 256 << 20) + cmdline
 
 
-def command(folder, kernel, initrd, record, serial=False, machine="q35"):
+def command(folder, kernel, initrd, record, serial=False, machine="q35", bios="boot.rom"):
     folder.mkdir(exist_ok=True)
     (folder / "boot.cfg").write_bytes(record)
     args = ["qemu-system-x86_64", "-machine", machine, "-accel", "tcg", "-cpu", "max",
             "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor",
-            "none", "-no-reboot", "-bios", "boot.rom", "-debugcon", f"file:{folder}/actual",
+            "none", "-no-reboot", "-bios", bios, "-debugcon", f"file:{folder}/actual",
             "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"]
     if folder.name == "probe":
         args += ["-d", "in_asm", "-D", f"{folder}/trace"]
@@ -53,14 +53,16 @@ def probes():
     initrd.write_bytes(b"test")
     valid = config(kernel, initrd, b"probe")
 
-    def run(name, expected, status=65, record=valid, image=kernel, machine="q35"):
+    def run(name, expected, status=65, record=valid, image=kernel, machine="q35", bios="boot.rom"):
         folder = Path(name)
-        args = command(folder, image, initrd, record, machine=machine)
+        args = command(folder, image, initrd, record, machine=machine, bios=bios)
         with (folder / "qemu.stderr").open("wb") as err:
             result = subprocess.run(args, stderr=err, timeout=10)
         check(folder, result.returncode, expected, status)
 
     run("probe", b"LP", 33)
+    run("stage-rwx", b"V", bios="RWX.rom")
+    run("ram-rwx", b"V", bios="RAM.rom")
     run("short-config", b"C", record=valid[:23])
     run("short-cmdline", b"C", record=valid[:-1])
     run("nul-cmdline", b"C", record=valid[:-1] + b"\0")

@@ -1,0 +1,13 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from native.Bool use eq_of_all_below
+from RattleGenerated.Prelude use bit_and, bit_or, refl, ℕ, ◌%◌, ◌/◌
+from Rattle.q35_launch.crate.needs use port92-returns-goal
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub port92-returns {𝓁} : port92-returns-goal {𝓁}
+port92-returns known =
+    (eq_of_all_below 256 (λ x. bit_or (bit_and x 254) 2 % 4) (λ _. 2) refl known.args.input known.ranges.input,
+     eq_of_all_below 256 (λ x. bit_or (bit_and x 254) 2 / 4) (λ x. x / 4) refl known.args.input known.ranges.input)

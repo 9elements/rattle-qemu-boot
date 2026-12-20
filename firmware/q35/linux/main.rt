@@ -12,10 +12,11 @@ use q35_ranges::{
 const PARAMS: usize = 0x90000;
 
 // Caller owns CMDLINE and LOAD, disjoint from all live slices through handoff.
-unsafe fn transfer(cmd: &[u8], payload: &[u8]) {
+unsafe fn transfer(cmd: &[u8], payload: &[u8], pages: usize) {
     unsafe {
         ptr::copy_nonoverlapping(cmd.as_ptr(), CMDLINE as *mut u8, cmd.len());
         *((CMDLINE + cmd.len()) as *mut u8) = 0;
+        *(0x8048 as *mut u32) = pages as u32;
         ptr::copy_nonoverlapping(payload.as_ptr(), LOAD as *mut u8, payload.len());
     }
 }
@@ -35,11 +36,29 @@ fn prepare(
     if status != b'L' {
         return status;
     }
-    unsafe { transfer(cmd, &kernel[offset..offset + length]); }
+    let pages = q35_launch::handoff(dword(page, 0x260));
+    if pages == 0 {
+        return b'S';
+    }
+    unsafe { transfer(cmd, &kernel[offset..offset + length], pages); }
     b'L'
 }
 
+// The loader owns the 32 KiB page-table snapshot until this invocation returns.
+pub fn launch_valid() -> bool {
+    unsafe {
+        q35_launch::profile(
+            slice::from_raw_parts(0xfffffff0 as *const u8, 3),
+            slice::from_raw_parts(0xffffe000 as *const u32, 13),
+            slice::from_raw_parts(0x1b000 as *const u64, 512),
+        ) && q35_launch::tree(slice::from_raw_parts(0x14000 as *const u64, 3584))
+    }
+}
+
 pub fn boot(version: u16, platform: fn(&mut [u8], &[u8], u64) -> bool) -> u8 {
+    if !launch_valid() {
+        return b'V';
+    }
     // The adapter publishes four byte counts and FW_CFG_RAM_SIZE only after DMA completes.
     let info = unsafe { slice::from_raw_parts(0x8010 as *const u8, 24) };
     let (config, map) = (dword(info, 0) as usize, dword(info, 4) as usize);
