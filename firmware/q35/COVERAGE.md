@@ -46,7 +46,8 @@
   lowering, core contracts, trusted toolchain, host and caches. Core is sliced
   and includes unproved modules. No firmware verdict discharges its use.
   No proof covers generated instructions, ROM bytes or device behavior.
-  See [security](SECURITY.md) and [obligations](PROOF_PLAN.md).
+  See [security](SECURITY.md), [obligations](PROOF_PLAN.md) and the
+  [verdict scope](VERDICT_PLAN.md).
 
 ## Checked contracts
 
