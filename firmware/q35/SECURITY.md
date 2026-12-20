@@ -55,6 +55,15 @@ reads the serialized Linux boot parameters. Acceptance implies that for
 any two declared records i < j, the end of i is at most the start of j.
 It also limits which addresses the OS may treat as usable RAM.
 
+**Proved · ACPI output.** For the fixed [Q35 graph](COVERAGE.md), the
+validator ties the two roots to the same typed, disjoint tables, follows
+the FADT to the DSDT and FACS and compares MADT and MCFG against the
+supplied startup mask and ECAM base. AML meaning remains outside the claim.
+
+**Tested · Observations.** The BSP records ID 0. Each AP reports its
+CPUID ID after cache setup. Assembly reads both PCIEXBAR words. The
+adapter checks the enable bit and supplies the observations to Rattle.
+
 **Assumed · Memory ownership.** The RAM size and Q35 device layout must
 match reality. The result holds for the bytes at validation. Keeping
 those bytes stable until Linux reads them still requires trusted code

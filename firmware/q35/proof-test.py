@@ -41,6 +41,12 @@ controls = {"ranges": [
     ("lib.rt", "end == 0x7fe00000", "end == 0x80000000", "allowed-returns-goal"),
     ("lib.rt", "0x7fe00000, 0x100000, 4", "0x7fe00000, 0x100000, 2", "fixed-returns-clause-reserved-goal"),
     ("lib.rt", "start < previous", "start < previous && i == 0", "validate-loop-i-preserved-goal"),
+    ("lib.rt", "BASE + h + 116)", "BASE + h + 115)", "roots-returns-goal"),
+    ("lib.rt", "eight(f, 140) == 0x7fe00040", "eight(f, 140) == 0x7fe00041", "firmware-returns-goal"),
+    ("lib.rt", "eight(t, h + 100) == ecam", "eight(t, h + 100) != ecam", "devices-returns-goal"),
+    ("lib.rt", "xs[off + 3] as usize != i", "xs[off + 3] as usize > i", "processors-loop-i-preserved-goal"),
+    ("lib.rt", "started != (1_u32 << count) - 1", "started != (1_u32 << count)", "processors-returns-clause-mask-goal"),
+    ("lib.rt", "eight(page, 0x70) != 0xf0000", "eight(page, 0x70) != 0xf0010", "validate-returns-clause-rsdp-goal"),
 ], "launch": [
     ("lib.rt", "0xfff3 + displacement", "0xfff2 + displacement", "reset-returns-goal"),
     ("lib.rt", "0x61000 + 4096", "0x61000 + 2048", "ap_stack-returns-clause-valid-goal"),

@@ -16,7 +16,7 @@ if [[ ${2:-} == distro ]]; then
     dist=$src/../distro
     # Reserve 4 KiB above the stage stack for the assembly service frames.
     stack=1044480
-    inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_launch=$stage/q35_launch.rti" "q35_memory=$stage/q35_memory.rti" "q35_io=$stage/q35_io.rti" "q35_sha=$stage/q35_sha.rti" "linux=$src/main.rt,core,q35_ranges,q35_launch,q35_memory" "boot=$dist/main.rt,core,linux,q35_ranges,q35_io,q35_sha")
+    inputs=("q35_ranges=$stage/q35_ranges.rti" "q35_launch=$stage/q35_launch.rti" "q35_memory=$stage/q35_memory.rti" "q35_io=$stage/q35_io.rti" "q35_sha=$stage/q35_sha.rti" "linux=$src/main.rt,core,q35_ranges,q35_launch,q35_memory" "boot=$dist/main.rt,core,linux,q35_ranges,q35_io,q35_sha,q35_memory")
     flags=(-DDISTRO "-Wa,-I$out")
     [[ $(stat -c %s "$out/kernel.pin") == 44 ]] || { echo "Invalid kernel.pin" >&2; exit 1; }
     sha256sum "$dist"/{main.rt,platform.S,block.S} "$out/kernel.pin"
@@ -37,7 +37,7 @@ if grep -E '[[:space:]](syscall|sysenter|int[[:space:]]+0x80)\b' "$out/boot.dis"
 fi
 grep -E 'call[[:space:]]+.*<boot::main>' "$out/boot.dis"
 if [[ ${2:-} == distro ]]; then
-    for symbol in q35_ranges::{within,link,memory_map,setup} q35_sha::{matches,digest,rounds} q35_io::{bar,request,pci}; do
+    for symbol in q35_ranges::{within,link,memory_map,setup} q35_memory::graph q35_sha::{matches,digest,rounds} q35_io::{bar,request,pci}; do
         grep -E "call[[:space:]]+.*<$symbol>" "$out/boot.dis"
     done
 fi

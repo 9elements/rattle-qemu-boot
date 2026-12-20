@@ -2,9 +2,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use ℕ, ◌-◌, ◌+◌, ◌<◌, ◌≤◌, ◌≡◌
-from Rattle.q35_memory.crate.given use validate-given
-from Rattle.q35_memory.specs use start, stop, legal, kind, region
+from std.Logic use ◌⊎◌
+from RattleGenerated.Prelude use ℕ, length, ◌%◌, ◌-◌, ◌+◌, ◌<◌, ◌≤◌, ◌≡◌
+from Rattle.q35_memory.crate.given use residue-given, processors-given, validate-given
+from Rattle.q35_memory.specs use start, stop, legal, kind, region, sum, processor
 
 abbrev pub validate {𝓁} : validate-given {𝓁, _}
 validate = record {
@@ -12,8 +13,22 @@ validate = record {
     let p = now.page.now in
     ((i : ℕ) → i < now.i → legal (start p i) (stop p i) (kind p i) now.ram)
     × ((i : ℕ) → i < now.i → stop p i ≤ now.previous)
+    × (4294967296 ≤ now.ram → (i : ℕ) → i < now.i → kind p i ≡ 1
+        → (stop p i ≤ 651264 ⊎ 1048576 ≤ start p i × stop p i ≤ 2145386496 ⊎ 4294967296 ≤ start p i))
     × ((i j : ℕ) → i < j → j < now.i → stop p i ≤ start p j)
     × (2 < now.i → start p 2 ≡ 1048576 × kind p 2 ≡ 1 × 268435456 ≤ stop p 2)
     × (now.high < 128 → now.high < now.i × region p now.high 4294967296 (now.ram + 2147483648) 1);
+  loop-i-measure = λ now. now.count - now.i;
+}
+
+abbrev pub residue {𝓁} : residue-given {𝓁, _}
+residue = record {
+  loop-value = λ now. (now.total + sum now.value-iterator) % 256 ≡ sum now.args.bytes.now % 256;
+  loop-value-measure = λ now. length now.value-iterator;
+}
+
+abbrev pub processors {𝓁} : processors-given {𝓁, _}
+processors = record {
+  loop-i = λ now. (i : ℕ) → i < now.i → processor now.xs.now now.p i;
   loop-i-measure = λ now. now.count - now.i;
 }

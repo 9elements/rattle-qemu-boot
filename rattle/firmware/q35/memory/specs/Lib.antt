@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: Apache-2.0
-from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌^◌, ◌*◌, ◌<◌, ◌≤◌
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
 from std.Path use ◌≡◌
-from native.List use get_or
+from native.List use get_or, take, drop, length
 from Rattle.core.specs.Numbers.Bits use of_little_endian
 
 abbrev pub four : List ℕ → ℕ → ℕ
@@ -42,3 +42,72 @@ reserved xs = region xs 3 2145386496 2146435072 4
     × region xs 4 2146435072 2147483648 2
     × region xs 5 2952790016 3221225472 2
     × region xs 6 4275159040 4275175424 2
+
+abbrev pub sum : List ℕ → ℕ
+sum [] = 0
+sum (a ∷ xs) = a + sum xs
+
+abbrev pub valid_sum : List ℕ → ℕ → ℕ → Type 0
+valid_sum xs i n = sum (drop i (take (i + n) xs)) % 256 ≡ 0
+
+abbrev pub header : List ℕ → ℕ → ℕ → ℕ → Type 0
+header xs i tag n = 36 ≤ n × i + n ≤ length xs × four xs i ≡ tag
+    × four xs (i + 4) ≡ n × valid_sum xs i n
+
+abbrev pub processor : List ℕ → ℕ → ℕ → Type 0
+processor xs p id =
+    let off = p + 44 + 8 * id in
+    get_or xs off 0 ≡ 0 × get_or xs (off + 1) 0 ≡ 8 × get_or xs (off + 2) 0 ≡ id
+    × get_or xs (off + 3) 0 ≡ id × four xs (off + 4) ≡ 1
+
+abbrev pub slot : List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+slot tables xsdt r i address =
+    (four tables (r + 36 + i * 4) ≡ address) × eight xsdt (36 + i * 8) ≡ address
+
+abbrev pub roots : List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+roots tables rsdp xsdt r a h =
+    eight rsdp 0 ≡ 0x2052545020445352 × get_or rsdp 15 0 ≡ 2
+    × four rsdp 16 ≡ 0x7fe00000 + r × four rsdp 20 ≡ 36 × eight rsdp 24 ≡ 0x7fe80200
+    × valid_sum rsdp 0 20 × valid_sum rsdp 0 36
+    × header tables r 0x54445352 56 × header xsdt 0 0x54445358 76
+    × slot tables xsdt r 0 0x7fe80000 × slot tables xsdt r 1 (0x7fe00000 + a)
+    × slot tables xsdt r 2 (0x7fe00000 + h) × slot tables xsdt r 3 (0x7fe00000 + h + 56)
+    × slot tables xsdt r 4 (0x7fe00000 + h + 116)
+
+abbrev pub firmware : List ℕ → List ℕ → ℕ → Type 0
+firmware tables fadt n =
+    header fadt 0 0x50434146 276 × get_or fadt 8 0 ≡ 6
+    × four fadt 36 ≡ 0 × four fadt 40 ≡ 0
+    × eight fadt 132 ≡ 0x7fe00000 × eight fadt 140 ≡ 0x7fe00040
+    × four tables 0 ≡ 0x53434146 × four tables 4 ≡ 64
+    × header tables 64 0x54445344 n
+
+abbrev pub devices : List ℕ → ℕ → ℕ → Type 0
+devices tables h ecam =
+    header tables h 0x54455048 56 × get_or tables (h + 40) 0 ≡ 0
+    × eight tables (h + 44) ≡ 0xfed00000
+    × header tables (h + 56) 0x4746434d 60 × eight tables (h + 100) ≡ ecam
+    × four tables (h + 108) ≡ 0xff000000 × ecam ≡ 0xb0000000
+    × header tables (h + 116) 0x54454157 40
+
+abbrev pub interrupt_layout : List ℕ → ℕ → ℕ → Type 0
+interrupt_layout t a n =
+    let off = a + 44 + 8 * n in
+    header t a 0x43495041 (112 + 8 * n) × four t (a + 36) ≡ 0xfee00000
+    × four t off ≡ 0x0c01 × four t (off + 4) ≡ 0xfec00000
+    × four t (off + 12) % 65536 ≡ 0x0a02 × four t (off + 22) % 65536 ≡ 0x0a02
+    × four t (off + 32) % 65536 ≡ 0x0a02 × four t (off + 42) % 65536 ≡ 0x0a02
+    × four t (off + 52) % 65536 ≡ 0x0a02 × four t (off + 62) % 65536 ≡ 0x0604
+
+abbrev pub graph : List ℕ → List ℕ → List ℕ → List ℕ → ℕ → ℕ → ℕ → Type 0
+graph t s f x n mask ecam =
+    let size = four t 68 in
+    let a = 308 + size in
+    let h = a + 112 + 8 * n in
+    let r = h + 156 in
+    length s ≡ 36 × length f ≡ 276 × length x ≡ 512
+    × 2 ≤ n × n ≤ 8 × mask + 1 ≡ 2 ^ n
+    × 64 + size ≤ a × a + (112 + 8 * n) ≤ h × h + 56 + 60 + 40 ≤ r
+    × r + 56 ≤ length t × length t ≤ 524288
+    × roots t s x r a h × firmware t f size × devices t h ecam
+    × interrupt_layout t a n × ((i : ℕ) → i < n → processor t a i)

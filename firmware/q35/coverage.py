@@ -42,7 +42,7 @@ def generate():
         ("fn residue(", "Checksum update", "sum modulo 256, one-byte frame, no writes on rejection"),
         ("pub fn smbios(", "SMBIOS anchor and type 0", "size and anchor sum proved, remaining records opaque"),
         ("pub fn word(", "Byte access", "caller bounds, endian and copy semantics"),
-        ("fn patch(", "ACPI linking and publication", "RSDP sums, FADT and MADT repair, graph and AML semantics open"),
+        ("fn patch(", "ACPI linking and publication", "RSDP sums, FADT and MADT repair, final edges checked separately, AML opaque"),
         ("fn region(", "E820", "successful entry count and page bounds, ownership open"),
         ("pub const CMDLINE:", "Boot parameters", "command length and initrd profile"),
         ("pub fn clear_page(", "Zero page", "4096 zero bytes and setup chain clearing"),
@@ -75,6 +75,9 @@ def generate():
         ("fn allowed(", "E820 entry policy", "exact usable extents, valid types, no overflow, Q35 profile"),
         ("fn region(", "E820 reservations", "low memory, PC hole, NVS, SMBIOS, ECAM and chipset reservations"),
         ("pub fn validate(", "E820 final map", "all pairs disjoint and ordered, coverage of kernel and high RAM, physical lifetime trusted"),
+        ("fn residue(", "ACPI headers and CPUs", "sums, signatures, lengths, all processor IDs and exact startup mask"),
+        ("const BASE:", "ACPI pointers and devices", "five root slots, FACS, DSDT, HPET, MCFG and WAET, trusted readback"),
+        ("fn interrupts(", "ACPI graph", "reachable intervals disjoint, fixed QEMU layout and physical addresses"),
     ])
     row("Linux parameters and copies", ["linux/main.rt"], 2, "physical slices, nonaliasing, dispatch")
     row("Platform and tables", ["distro/main.rt"], 2, "physical slices, DMA snapshots, PCI")

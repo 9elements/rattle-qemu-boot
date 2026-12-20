@@ -48,7 +48,7 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
         if !q35_io::pci(slice::from_raw_parts(0x30000 as *const u32, 1024)) {
             return false;
         }
-        install(
+        if !install(
             page,
             slice::from_raw_parts(0x40000 as *const u8, commands),
             slice::from_raw_parts_mut(TABLES as *mut u8, tables),
@@ -58,6 +58,15 @@ fn platform(page: &mut [u8], map: &[u8], ram: u64) -> bool {
             slice::from_raw_parts_mut(FADT as *mut u8, 276),
             slice::from_raw_parts_mut(XSDT as *mut u8, 512),
             cpus, rom as usize,
+        ) { return false; }
+        let pcie = qword(slice::from_raw_parts(0x80b0 as *const u8, 8), 0);
+        if pcie & 1 == 0 { return false; }
+        q35_memory::graph(
+            slice::from_raw_parts(TABLES as *const u8, tables),
+            slice::from_raw_parts(RSDP as *const u8, 36),
+            slice::from_raw_parts(FADT as *const u8, 276),
+            slice::from_raw_parts(XSDT as *const u8, 512),
+            cpus, *(0x804c as *const u32), pcie - 1,
         )
     }
 }

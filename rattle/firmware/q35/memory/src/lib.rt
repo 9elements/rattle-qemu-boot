@@ -40,6 +40,10 @@ fn entry(page: &[u8], i: usize, ram: u64) -> (bool, u64, u64)
         result.0 ≡ true → result.1 ≡ specs.start page.now i × result.2 ≡ specs.stop page.now i
             × specs.legal result.1 result.2 (specs.kind page.now i) ram
     }
+    ensures holes {
+        result.0 ≡ true → specs.kind page.now i ≡ 1 → 4294967296 ≤ ram
+            → (result.2 ≤ 651264 ⊎ 1048576 ≤ result.1 × result.2 ≤ 2145386496 ⊎ 4294967296 ≤ result.1)
+    }
     ensures positive { result.0 ≡ true → result.1 < result.2 }
     ensures low { result.0 ≡ true → i ≡ 2 → result.1 ≡ 1048576 × specs.kind page.now i ≡ 1 }
 {
@@ -86,6 +90,7 @@ pub fn validate(page: &[u8], ram: u64) -> bool
     ensures low {
         result ≡ true → specs.region page.now 0 0 651264 1 × specs.region page.now 1 651264 1048576 2
     }
+    ensures rsdp { result ≡ true → 4294967296 ≤ ram → specs.eight page.now 112 ≡ 983040 }
     ensures reserved {
         result ≡ true → 4294967296 ≤ ram → 8 ≤ specs.count page.now × specs.reserved page.now
     }
@@ -101,6 +106,12 @@ pub fn validate(page: &[u8], ram: u64) -> bool
         result ≡ true → (i : ℕ) → i < specs.count page.now
             → specs.legal (specs.start page.now i) (specs.stop page.now i) (specs.kind page.now i) ram
     }
+    ensures holes {
+        result ≡ true → 4294967296 ≤ ram → (i : ℕ) → i < specs.count page.now
+            → specs.kind page.now i ≡ 1 → (specs.stop page.now i ≤ 651264
+                ⊎ 1048576 ≤ specs.start page.now i × specs.stop page.now i ≤ 2145386496
+                ⊎ 4294967296 ≤ specs.start page.now i)
+    }
     ensures ordered {
         result ≡ true → (i j : ℕ) → i < j → j < specs.count page.now
             → specs.stop page.now i ≤ specs.start page.now j
@@ -115,6 +126,7 @@ pub fn validate(page: &[u8], ram: u64) -> bool
     }
     let count = page[0x1e8] as usize;
     if count < 3 || count > 128 { return false; }
+    if ram >= 0x100000000 && eight(page, 0x70) != 0xf0000 { return false; }
     if !fixed(page, ram, count) { return false; }
     let mut high = 128;
     let mut previous = 0_u64;
@@ -131,4 +143,122 @@ pub fn validate(page: &[u8], ram: u64) -> bool
         i += 1;
     }
     ram < 0x100000000 || high < count
+}
+
+#[total]
+fn residue(bytes: &[u8]) -> u8
+    ensures { result ≡ specs.sum bytes.now % 256 }
+{
+    let mut total = 0_u8;
+    for value in bytes {
+        total = total.wrapping_add(*value);
+    }
+    total
+}
+
+#[total]
+fn header(xs: &[u8], at: usize, tag: u32, n: usize) -> bool
+    ensures { result ≡ true → specs.header xs.now at tag n }
+{
+    n >= 36 && at <= xs.len() && n <= xs.len() - at
+        && four(xs, at) == tag && four(xs, at + 4) as usize == n
+        && residue(&xs[at..at + n]) == 0
+}
+
+#[total]
+fn processors(xs: &[u8], p: usize, count: usize, started: u32) -> bool
+    requires { count ≤ 8 × p + 112 + 8 * count ≤ length xs.now }
+    ensures mask { result ≡ true → started + 1 ≡ 2 ^ count }
+    ensures ids { result ≡ true → (i : ℕ) → i < count → specs.processor xs.now p i }
+{
+    if started != (1_u32 << count) - 1 { return false; }
+    let mut i = 0;
+    while i < count {
+        let off = p + 44 + 8 * i;
+        if xs[off] != 0 || xs[off + 1] != 8 || xs[off + 2] as usize != i
+            || xs[off + 3] as usize != i || four(xs, off + 4) != 1 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const BASE: usize = 0x7fe00000;
+
+#[total]
+fn slot(t: &[u8], x: &[u8], r: usize, i: usize, address: usize) -> bool
+    requires { r + 56 ≤ length t.now × 76 ≤ length x.now × i < 5 }
+    ensures { result ≡ true → specs.slot t.now x.now r i address }
+{
+    four(t, r + 36 + i * 4) as usize == address && eight(x, 36 + i * 8) as usize == address
+}
+
+#[total]
+fn roots(t: &[u8], s: &[u8], x: &[u8], r: usize, a: usize, h: usize) -> bool
+    requires {
+        length s.now ≡ 36 × length x.now ≡ 512 × r + 56 ≤ length t.now
+        × r ≤ 524288 × a ≤ 524288 × h ≤ 524288
+    }
+    ensures { result ≡ true → specs.roots t.now s.now x.now r a h }
+{
+    eight(s, 0) == 0x2052545020445352 && s[15] == 2 && four(s, 16) as usize == BASE + r
+        && four(s, 20) == 36 && eight(s, 24) == 0x7fe80200
+        && residue(&s[..20]) == 0 && residue(&s[..36]) == 0
+        && header(t, r, 0x54445352, 56) && header(x, 0, 0x54445358, 76)
+        && slot(t, x, r, 0, 0x7fe80000) && slot(t, x, r, 1, BASE + a)
+        && slot(t, x, r, 2, BASE + h) && slot(t, x, r, 3, BASE + h + 56)
+        && slot(t, x, r, 4, BASE + h + 116)
+}
+
+#[total]
+fn firmware(t: &[u8], f: &[u8], n: usize) -> bool
+    requires { 64 ≤ length t.now × length f.now ≡ 276 }
+    ensures { result ≡ true → specs.firmware t.now f.now n }
+{
+    header(f, 0, 0x50434146, 276) && f[8] == 6 && four(f, 36) == 0 && four(f, 40) == 0
+        && eight(f, 132) == 0x7fe00000 && eight(f, 140) == 0x7fe00040
+        && four(t, 0) == 0x53434146 && four(t, 4) == 64 && header(t, 64, 0x54445344, n)
+}
+
+#[total]
+fn devices(t: &[u8], h: usize, ecam: u64) -> bool
+    requires { h + 156 ≤ length t.now }
+    ensures { result ≡ true → specs.devices t.now h ecam }
+{
+    header(t, h, 0x54455048, 56) && t[h + 40] == 0 && eight(t, h + 44) == 0xfed00000
+        && header(t, h + 56, 0x4746434d, 60) && eight(t, h + 100) == ecam
+        && four(t, h + 108) == 0xff000000 && ecam == 0xb0000000
+        && header(t, h + 116, 0x54454157, 40)
+}
+
+#[total]
+fn interrupts(t: &[u8], a: usize, n: usize) -> bool
+    requires { a + 112 + 8 * n ≤ length t.now }
+    ensures { result ≡ true → specs.interrupt_layout t.now a n }
+{
+    let off = a + 44 + 8 * n;
+    header(t, a, 0x43495041, 112 + 8 * n) && four(t, a + 36) == 0xfee00000
+        && four(t, off) == 0x0c01 && four(t, off + 4) == 0xfec00000
+        && four(t, off + 12) % 65536 == 0x0a02 && four(t, off + 22) % 65536 == 0x0a02
+        && four(t, off + 32) % 65536 == 0x0a02 && four(t, off + 42) % 65536 == 0x0a02
+        && four(t, off + 52) % 65536 == 0x0a02 && four(t, off + 62) % 65536 == 0x0604
+}
+
+// QEMU 10.2.2 places the old 244-byte FADT between the DSDT and MADT.
+#[total]
+pub fn graph(t: &[u8], s: &[u8], f: &[u8], x: &[u8], n: usize, mask: u32, ecam: u64) -> bool
+    ensures { result ≡ true → specs.graph t.now s.now f.now x.now n mask ecam }
+{
+    if t.len() < 72 || t.len() > 0x80000 || s.len() != 36 || f.len() != 276
+        || x.len() != 512 || n < 2 || n > 8 {
+        return false;
+    }
+    let size = four(t, 68) as usize;
+    let a = 308 + size;
+    let h = a + 112 + 8 * n;
+    let r = h + 156;
+    if r + 56 > t.len() { return false; }
+    roots(t, s, x, r, a, h) && firmware(t, f, size) && devices(t, h, ecam)
+        && interrupts(t, a, n) && processors(t, a, n, mask)
 }

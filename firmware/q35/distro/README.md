@@ -66,7 +66,7 @@ custom `-fw_cfg` argument.
 | [Disk](block.S) | Require QEMU's modern [VirtIO PCI layout](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html), negotiate VERSION_1, check capacity, poll one split-ring read at a time with finite waits, check completion length and status, reset the device and disable bus mastering |
 | [Kernel](main.rt) | Bound staging to 64 MiB from 128 MiB. Check the [SHA-256](../SHA256.md) of the exact file bytes against the ROM pin before [bzImage validation and handoff](../linux/main.rt). Linux mounts `/dev/vda` read-write without an initramfs |
 | Memory | Two validated RAM extents, 2 GiB below the PCI hole and the remainder above 4 GiB. Reserve EBDA, ECAM, chipset ranges, ACPI NVS and SMBIOS. [Recheck the serialized E820 map](../../../rattle/firmware/q35/memory/src/lib.rt) before copying the kernel |
-| SMP | Start APs at `0x60000`, program matching MTRRs and park APs until Linux INIT/SIPI. Compare the enabled MADT processor count with fw_cfg |
+| SMP | Start APs at `0x60000`, program matching MTRRs and park APs until Linux INIT/SIPI. Check each enabled MADT ID against the actual startup bitmap and fw_cfg count |
 | ACPI | Link QEMU's tables, require an HPET at `0xfed00000`, publish RSDP v2, RSDT, XSDT, FADT 6.6, MADT, DSDT, MCFG and SMBIOS 3. SMM, S3 and S4 disabled. Linux may select kvm-clock with HPET present |
 | Network | VirtIO Ethernet, `10.0.2.15/24`, gateway `10.0.2.2`, DNS `10.0.2.3`. QEMU user-mode networking with `restrict=on` for all tests. The test guest pings the gateway and reads a new challenge from QEMU's built-in TFTP server |
 
@@ -79,6 +79,12 @@ networking, 64 MiB of direct fio I/O with CRC32C, five seconds of stress-ng
 and one byte per 4 KiB page over 5 GiB. Cold boots check a unique persistent
 file. Every successful boot must power off via ACPI S5. The host checks ext4
 with read-only e2fsck.
+
+**Table profile.** The [checked graph](../COVERAGE.md) accepts the QEMU
+10.2.2 five-entry roots with a variable-length DSDT, 2–8 consecutive
+xAPIC IDs and PCIEXBAR readback 0xb0000001. Unsupported layouts stop with
+M before handoff. Additional 2- and 8-CPU, 4 GiB probes reached Linux MCFG
+discovery. The full tests below use four CPUs.
 
 **HPET.** FWTS 26.07.00's bundled ACPICA [byte-list parser](https://github.com/fwts/fwts/blob/V26.07.00/src/acpica/source/components/parser/psargs.c)
 leaves the actual length unset. Its [resource disassembler](https://github.com/fwts/fwts/blob/V26.07.00/src/acpica/source/components/disassembler/dmresrc.c)
@@ -113,8 +119,8 @@ settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 196608 bytes | `c355f6cd9a214e9c4483acd8377d286707d5d478afa24c841dc53064abb25180` |
-| Diagnostic BIOS, 196608 bytes | `d54362eb8698c7ca0d498e210ae05b0ffb70a92aa48a00d136f498a50e710d60` |
+| Normal BIOS, 196608 bytes | `1dd742415d0f13b26fbc4f83ab1d3df0de2e6f6868d2a90b2ae60c4eafe925e9` |
+| Diagnostic BIOS, 196608 bytes | `7d7f57a66a94a17e51c8ef45c068a5dce0e49ac687336e1d176f86f86585ef4a` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA

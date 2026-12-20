@@ -9,7 +9,7 @@
 | Checksum update | 33 | 0 | 0 | sum modulo 256, one-byte frame, no writes on rejection |
 | SMBIOS anchor and type 0 | 19 | 0 | 0 | size and anchor sum proved, remaining records opaque |
 | Byte access | 37 | 0 | 0 | caller bounds, endian and copy semantics |
-| ACPI linking and publication | 219 | 0 | 0 | RSDP sums, FADT and MADT repair, graph and AML semantics open |
+| ACPI linking and publication | 219 | 0 | 0 | RSDP sums, FADT and MADT repair, final edges checked separately, AML opaque |
 | E820 | 104 | 0 | 0 | successful entry count and page bounds, ownership open |
 | Boot parameters | 26 | 0 | 0 | command length and initrd profile |
 | Zero page | 14 | 0 | 0 | 4096 zero bytes and setup chain clearing |
@@ -28,19 +28,22 @@
 | VirtIO plan | 81 | 0 | 0 | size, capacity, descriptor fields, completion, cooperative DMA |
 | PCI resources | 59 | 0 | 0 | allocation bounds and ordering, trusted BAR probes and writes |
 | E820 byte decoding | 17 | 0 | 0 | indices and little-endian values, core integer contracts |
-| E820 entry policy | 32 | 0 | 0 | exact usable extents, valid types, no overflow, Q35 profile |
+| E820 entry policy | 36 | 0 | 0 | exact usable extents, valid types, no overflow, Q35 profile |
 | E820 reservations | 25 | 0 | 0 | low memory, PC hole, NVS, SMBIOS, ECAM and chipset reservations |
-| E820 final map | 51 | 0 | 0 | all pairs disjoint and ordered, coverage of kernel and high RAM, physical lifetime trusted |
+| E820 final map | 59 | 0 | 0 | all pairs disjoint and ordered, coverage of kernel and high RAM, physical lifetime trusted |
+| ACPI headers and CPUs | 36 | 0 | 0 | sums, signatures, lengths, all processor IDs and exact startup mask |
+| ACPI pointers and devices | 43 | 0 | 0 | five root slots, FACS, DSDT, HPET, MCFG and WAET, trusted readback |
+| ACPI graph | 28 | 0 | 0 | reachable intervals disjoint, fixed QEMU layout and physical addresses |
 | Linux parameters and copies | 0 | 0 | 76 | physical slices, nonaliasing, dispatch |
-| Platform and tables | 0 | 0 | 76 | physical slices, DMA snapshots, PCI |
+| Platform and tables | 0 | 0 | 85 | physical slices, DMA snapshots, PCI |
 | Reset and paging | 0 | 0 | 264 | reset state, ROM, scratch RAM, CPU features |
 | Input and handoff | 0 | 0 | 186 | fw_cfg, DMA, CPU state and Linux ABI |
-| Chipset, PCI and SMP | 0 | 0 | 349 | Q35 devices, APIC, AP startup and parking |
+| Chipset, PCI and SMP | 0 | 0 | 365 | Q35 devices, APIC, AP startup and parking |
 | VirtIO disk | 0 | 0 | 156 | device ownership, descriptors, completion, reset |
 | Host image | 0 | 0 | 112 | ELF layout, extent and kernel provenance |
 | Build and evidence | 0 | 0 | 260 | Bazel graph, snapshots, cache and tool integrity |
 | Q35 compiler delta | 0 | 0 | 75 | CLI, starter, fixups, stack, backend |
-| Total | 1190 | 0 | 1554 | See boundaries below |
+| Total | 1309 | 0 | 1579 | See boundaries below |
 <!-- counts -->
 
 ## Boundaries
@@ -90,8 +93,8 @@
   apply to each call, including subranges inside larger buffers.
 * Successful installation implies zero residues for the SMBIOS anchor and
   both the 20-byte and 36-byte RSDP. The individual FADT and MADT writers
-  also prove zero residue on success. Later writes to other tables, graph
-  integrity, AML and hardware consistency still need separate proofs.
+  also prove zero residue on success. The separate graph check reads back
+  the final bytes after all ACPI writes.
   SMBIOS type 0 encodes the supplied ROM size. Other records remain opaque.
   [Host tests](table-test.rt) exercise 1,331 slot and interval combinations
   plus a valid and a malformed SMBIOS length.
@@ -108,11 +111,26 @@
   to the specified Q35 RAM intervals. Entry 2 covers the kernel workspace.
   The large profile requires high RAM and the exact NVS, SMBIOS, ECAM
   and chipset reservations. Unlisted ranges can remain holes.
+* [ACPI graph](../../rattle/firmware/q35/memory/specs/Lib.antt) fixes the
+  QEMU 10.2.2 layout. Both roots point to the same five typed tables in
+  order. The FADT has null legacy links and full-width links to FACS and
+  DSDT. Lengths and offsets give disjoint intervals within the table arena,
+  followed by separate FADT and XSDT slots. All reachable SDTs and both
+  RSDP sums pass. The MADT lists exactly the enabled xAPIC IDs in the
+  startup mask. MCFG describes segment 0, buses 0–255 at the read-back
+  256 MiB ECAM base. Other layouts fail closed. AML remains opaque.
+* The large profile checks the zero-page RSDP pointer and excludes
+  [0x9f000,1 MiB) and [0x7fe00000,4 GiB) from every type 1 interval.
+  Those holes cover persistent tables, ECAM, PCI MMIO, chipset, APICs,
+  HPET and ROM. Firmware scratch is reclaimable on takeover. Its lifetime,
+  actual addresses, AP reports, PCIEXBAR reads and absence of later DMA
+  remain assumptions. No proof covers Linux's use of the tables.
 * Memory controls change byte order, admit reserved RAM, alter the NVS type
   or skip the overlap check. Host cases cover both valid profiles, count
   overflow, adjacent ranges, overlap, address overflow, missing high RAM
-  and a reservation relabeled usable. Physical ownership, correspondence
-  to the actual devices and preservation until OS consumption remain open.
+  and a reservation relabeled usable. Graph tests repair checksums on
+  malformed links, lengths, signatures and processor entries. They also
+  change the observed CPU mask and ECAM base independently.
 * Clearing the page and the eight-byte
   setup chain produces all zeroes. A successful bzImage result fits both the
   source and the 112 MiB destination and covers the entry offset.
@@ -148,7 +166,7 @@
 | sha | 5 | 5 | 8 |
 | io | 4 | 4 | 8 |
 | launch | 7 | 7 | 8 |
-| memory | 4 | 4 | 8 |
+| memory | 10 | 10 | 8 |
 
 Each source mutation first failed the freshness check, then failed its
 named proof obligation on rebuild. Artifact cases delete or replace the

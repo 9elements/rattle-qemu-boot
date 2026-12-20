@@ -155,6 +155,12 @@ tables:
     fetch smbios, 0x7ff00000, 1048576, 36
     fetch anchor, 0xf0100, 256, 40
     call start_aps
+    # Snapshot both PCIEXBAR words after enumeration.
+    mov $0xb0000060, %esi
+    mov (%rsi), %eax
+    mov %eax, 0x80b0
+    mov 4(%rsi), %eax
+    mov %eax, 0x80b4
     mov manifest+4(%rip), %eax
     neg %eax
     mov %eax, INFO+44
@@ -265,7 +271,13 @@ write_range:
 /* Q35 KVM exposes consecutive xAPIC IDs for this one-socket topology. */
 .set AP_VECTOR, 0x60
 .set READY, INFO+52
+.set STARTED, 0x804c
 start_aps:
+    mov $1, %eax
+    cpuid
+    shr $24, %ebx
+    jnz fw_error
+    movl $1, STARTED
     movzwl INFO+48, %ebx
     cmp $2, %ebx
     jb fw_error
@@ -368,6 +380,11 @@ ap32:
 ap64:
     lidt idt_ptr(%rip)
     call cache_ram
+    mov $1, %eax
+    cpuid
+    shr $24, %ebx
+    lock btsl %ebx, STARTED
+    jc fault
     lock incl READY
 1:
     hlt

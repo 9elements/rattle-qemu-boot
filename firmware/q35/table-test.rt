@@ -30,7 +30,9 @@ fn main() -> u8 {
     if sum % 256 != 0 { return 5; }
     anchor[12] = 25;
     if q35_ranges::smbios(&mut anchor, &mut bios, 196608) { return 6; }
-    map_tests()
+    let code = map_tests();
+    if code != 0 { return code; }
+    graph_tests()
 }
 
 fn map_tests() -> u8 {
@@ -57,6 +59,7 @@ fn map_tests() -> u8 {
     q35_ranges::put(&mut map, 28, 0x80000000);
     q35_ranges::put(&mut map, 32, 7);
     q35_ranges::put(&mut map, 36, 1);
+    q35_ranges::put(&mut page, 0x70, 0xf0000);
     if !q35_ranges::memory_map(&mut page, &map, 32 << 30)
         || !q35_memory::validate(&page, 32 << 30) { return 12; }
     page[0x2d0 + 76] = 1;
@@ -64,5 +67,90 @@ fn map_tests() -> u8 {
     page[0x2d0 + 76] = 4;
     page[0x2d0 + 156] = 2;
     if q35_memory::validate(&page, 32 << 30) { return 14; }
+    0
+}
+
+fn sdt(t: &mut [u8], at: usize, signature: &[u8], size: usize) {
+    q35_ranges::write(t, at, signature);
+    q35_ranges::put(t, at + 4, size as u32);
+    q35_ranges::checksum(t, at + 9, at, size);
+}
+
+fn graph_tests() -> u8 {
+    let mut t = [0_u8; 684];
+    let mut s = [0_u8; 36];
+    let mut f = [0_u8; 276];
+    let mut x = [0_u8; 512];
+    let a = 344;
+    let h = a + 128;
+    let r = h + 156;
+    let base = 0x7fe00000_u32;
+    q35_ranges::write(&mut t, 0, b"FACS");
+    q35_ranges::put(&mut t, 4, 64);
+    sdt(&mut t, 64, b"DSDT", 36);
+    f[8] = 6;
+    q35_ranges::put(&mut f, 132, base);
+    q35_ranges::put(&mut f, 140, base + 64);
+    sdt(&mut f, 0, b"FACP", 276);
+    q35_ranges::put(&mut t, a + 36, 0xfee00000);
+    for id in 0..2 {
+        let off = a + 44 + 8 * id;
+        t[off + 1] = 8;
+        t[off + 2] = id as u8;
+        t[off + 3] = id as u8;
+        t[off + 4] = 1;
+    }
+    q35_ranges::put(&mut t, a + 60, 0xc01);
+    q35_ranges::put(&mut t, a + 64, 0xfec00000);
+    for i in 0..5 { q35_ranges::put(&mut t, a + 72 + 10 * i, 0xa02); }
+    q35_ranges::put(&mut t, a + 122, 0x0604);
+    sdt(&mut t, a, b"APIC", 128);
+    q35_ranges::put(&mut t, h + 44, 0xfed00000);
+    sdt(&mut t, h, b"HPET", 56);
+    q35_ranges::put(&mut t, h + 100, 0xb0000000);
+    q35_ranges::put(&mut t, h + 108, 0xff000000);
+    sdt(&mut t, h + 56, b"MCFG", 60);
+    sdt(&mut t, h + 116, b"WAET", 40);
+    let links = [0x80000, a, h, h + 56, h + 116];
+    for i in 0..5 {
+        let address = base + links[i] as u32;
+        q35_ranges::put(&mut t, r + 36 + 4 * i, address);
+        q35_ranges::put(&mut x, 36 + 8 * i, address);
+    }
+    sdt(&mut t, r, b"RSDT", 56);
+    sdt(&mut x, 0, b"XSDT", 76);
+    q35_ranges::write(&mut s, 0, b"RSD PTR ");
+    s[15] = 2;
+    q35_ranges::put(&mut s, 16, base + r as u32);
+    q35_ranges::put(&mut s, 20, 36);
+    q35_ranges::put(&mut s, 24, 0x7fe80200);
+    q35_ranges::checksum(&mut s, 8, 0, 20);
+    q35_ranges::checksum(&mut s, 32, 0, 36);
+    if !q35_memory::graph(&t, &s, &f, &x, 2, 3, 0xb0000000) { return 15; }
+    if q35_memory::graph(&t, &s, &f, &x, 2, 5, 0xb0000000) { return 16; }
+    if q35_memory::graph(&t, &s, &f, &x, 2, 3, 0xa0000000) { return 17; }
+    let mut bad = t;
+    bad[a + 55] = 0;
+    q35_ranges::checksum(&mut bad, a + 9, a, 128);
+    if q35_memory::graph(&bad, &s, &f, &x, 2, 3, 0xb0000000) { return 18; }
+    bad = t;
+    sdt(&mut bad, h + 116, b"WAET", 41);
+    if q35_memory::graph(&bad, &s, &f, &x, 2, 3, 0xb0000000) { return 19; }
+    bad = t;
+    sdt(&mut bad, 64, b"SSDT", 36);
+    if q35_memory::graph(&bad, &s, &f, &x, 2, 3, 0xb0000000) { return 20; }
+    let mut bad_f = f;
+    bad_f[140] = 0;
+    q35_ranges::checksum(&mut bad_f, 9, 0, 276);
+    if q35_memory::graph(&t, &s, &bad_f, &x, 2, 3, 0xb0000000) { return 21; }
+    for i in 0..5 {
+        let mut bad_x = x;
+        bad_x[40 + 8 * i] = 1;
+        q35_ranges::checksum(&mut bad_x, 9, 0, 76);
+        if q35_memory::graph(&t, &s, &f, &bad_x, 2, 3, 0xb0000000) { return 22; }
+    }
+    s[24] = 1;
+    q35_ranges::checksum(&mut s, 32, 0, 36);
+    if q35_memory::graph(&t, &s, &f, &x, 2, 3, 0xb0000000) { return 23; }
     0
 }
