@@ -104,13 +104,13 @@ settings. Fresh DNF installation and external NAT traffic remain untested.
 
 | Artifact | SHA-256 |
 |---|---|
-| Normal BIOS, 196608 bytes | `c90b23965e065a9f6f7ed5cd81b42fc30e6454bfeca6f57d757e3516b4f59d91` |
-| Diagnostic BIOS, 196608 bytes | `392948c46ad97027d5c23f0fb6d25c2c20339614e43f425a2b3e177d77ef57e7` |
+| Normal BIOS, 196608 bytes | `0f3f618abfbe8c5813a94235467c1857f8ee5945ef843badd9b965a5d6ef560f` |
+| Diagnostic BIOS, 196608 bytes | `4f054cfce55ea680ba354f70e256bc493678a0103e96c4f4ca542f3bdb6829fa` |
 | Kernel, 19286376 bytes from LBA 165504 | `16ea6a64d8891da98b6448c11a2c3f617f95efe630c1b3c855334e27150f12a9` |
 
 The kernel pin protects the selected file under a trusted ROM, host and DMA
 model. It does not authenticate the root filesystem, modules, userspace,
-firmware updates or rollback state. No firmware correctness proof is claimed.
+firmware updates or rollback state. See the [checked range predicate and proof limits](../SECURITY.md).
 
 | Unfiltered batch | Pass | Fail | Abort | Warn | Skip | Info | Exit |
 |---|---:|---:|---:|---:|---:|---:|---:|

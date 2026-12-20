@@ -1,5 +1,7 @@
 # Rattle on QEMU Q35
 
+[Security argument](SECURITY.md) · [Proof priorities](PROOF_PLAN.md)
+
 For a 32 GiB Fedora Server guest with SMP, PCI, ACPI, VirtIO disk boot and networking,
 see [distribution boot and FWTS](distro/README.md).
 

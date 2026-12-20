@@ -4,6 +4,7 @@
 mod sha256;
 
 use core::slice;
+use q35_ranges::within;
 use linux::{dword, put, qword, region, word, write};
 
 const LOW: u64 = 0x80000000;
@@ -95,7 +96,7 @@ fn pci(inventory: &[u8]) -> bool {
 }
 
 fn checksum(data: &mut [u8], at: usize, start: usize, len: usize) -> bool {
-    if start > data.len() || len > data.len() - start || at < start || at >= start + len {
+    if !within(start, len, data.len()) || at < start || at >= start + len {
         return false;
     }
     let mut sum = 0_u8;
@@ -107,7 +108,7 @@ fn checksum(data: &mut [u8], at: usize, start: usize, len: usize) -> bool {
 }
 
 fn patch(dst: &mut [u8], offset: usize, width: usize, bound: usize) -> bool {
-    if offset > dst.len() || width > dst.len() - offset || (width != 4 && width != 8) {
+    if !within(offset, width, dst.len()) || (width != 4 && width != 8) {
         return false;
     }
     let relative = dword(dst, offset) as usize;
@@ -174,7 +175,7 @@ fn link(commands: &[u8], tables: &mut [u8], rsdp: &mut [u8]) -> bool {
                 }
                 complete = true;
             } else {
-                if start > tables.len() || len > tables.len() - start || len < 36 {
+                if !within(start, len, tables.len()) || len < 36 {
                     return false;
                 }
                 if &tables[start..start + 4] == b"DSDT" {
